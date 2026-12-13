@@ -117,7 +117,7 @@ export function createApp({ authMiddleware = defaultRequireAuth } = {}) {
 
   // Mount Vision Extraction routes (requires verified Firebase user on POST /extract)
   app.use('/api/scan', createScanRouter(authMiddleware));
-  app.use(express.json({ limit: '150kb' }));
+  app.use(express.json({ limit: '5mb' }));
 
   // Public system health endpoint
   app.get('/api/health', (_req, res) => {
@@ -349,11 +349,13 @@ export function createApp({ authMiddleware = defaultRequireAuth } = {}) {
 
   app.use((err, _req, res, _next) => {
     console.error('[GymScan Server Error]:', err?.message || 'Unexpected error');
-    const statusCode = err.statusCode || 500;
-    const message =
-      err?.error?.description ||
-      err?.message ||
-      'Unexpected server error.';
+    const isTooLarge = err?.type === 'entity.too.large' || err?.status === 413 || err?.statusCode === 413;
+    const statusCode = isTooLarge ? 413 : err.statusCode || err.status || 500;
+    const message = isTooLarge
+      ? 'Photos are too large, please retake or upload smaller photos'
+      : err?.error?.description ||
+        err?.message ||
+        'Unexpected server error.';
     res.status(statusCode).json({
       success: false,
       error: message,
