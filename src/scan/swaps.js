@@ -23,7 +23,6 @@ export function suggestSmartSwaps({
 } = {}) {
   const shouldRecommend =
     Boolean(hasBanned) ||
-    Boolean(hasSpiking) ||
     (typeof purityScore === 'number' && purityScore < 60);
 
   if (!shouldRecommend) {

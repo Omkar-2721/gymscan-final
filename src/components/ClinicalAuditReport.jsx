@@ -1,14 +1,25 @@
-import React from 'react';
-import { X, Printer, FileDown, ShieldAlert, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import React, { useState } from 'react';
+import { X, Printer, FileDown, ShieldAlert, AlertTriangle, Loader2 } from 'lucide-react';
 import { downloadScanReportPDF } from '../utils/pdfReport';
 import { BANNED_LIST_DISCLAIMER } from '../data/bannedSubstances';
 
 /**
  * Clean White Print-Ready Clinical Ingredients Audit Report Modal
- * matching clinical print/PDF reports (with 1-click browser Print/Save PDF + direct .pdf download).
+ * Uses shared client-side jsPDF generator + crisp print CSS layout.
  */
 export default function ClinicalAuditReport({ isOpen, onClose, scanResult, userEmail = null }) {
+  const [downloading, setDownloading] = useState(false);
   if (!isOpen || !scanResult) return null;
+
+  const handleDownload = async () => {
+    if (downloading) return;
+    setDownloading(true);
+    try {
+      await downloadScanReportPDF(scanResult);
+    } finally {
+      setDownloading(false);
+    }
+  };
 
   const isBlocked = Boolean(scanResult.scoreBlocked || scanResult.purityScore == null);
   const scoreVal = isBlocked ? 'N/A' : scanResult.purityScore;
@@ -61,11 +72,12 @@ export default function ClinicalAuditReport({ isOpen, onClose, scanResult, userE
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => downloadScanReportPDF(scanResult)}
-              className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+              disabled={downloading}
+              onClick={handleDownload}
+              className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer"
             >
-              <FileDown className="w-4 h-4" />
-              <span>Download .PDF File</span>
+              {downloading ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileDown className="w-4 h-4" />}
+              <span>{downloading ? 'Generating PDF...' : 'Download PDF'}</span>
             </button>
             <button
               type="button"
@@ -73,7 +85,7 @@ export default function ClinicalAuditReport({ isOpen, onClose, scanResult, userE
               className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer"
             >
               <Printer className="w-4 h-4" />
-              <span>Print / Save PDF</span>
+              <span>Print</span>
             </button>
             <button
               type="button"
@@ -242,23 +254,23 @@ export default function ClinicalAuditReport({ isOpen, onClose, scanResult, userE
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs text-center">
             <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
               <span className="text-[10px] text-slate-400 block uppercase">Serving</span>
-              <span className="font-bold text-slate-900">{scanResult.servingSize || 'N/A'}</span>
+              <span className="font-bold text-slate-900">{scanResult.servingSize || 'Unknown'}</span>
             </div>
             <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
               <span className="text-[10px] text-slate-400 block uppercase">Calories</span>
-              <span className="font-bold text-slate-900">{scanResult.calories || 'N/A'}</span>
+              <span className="font-bold text-slate-900">{scanResult.calories || 'Unknown'}</span>
             </div>
             <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
               <span className="text-[10px] text-slate-400 block uppercase">Protein</span>
-              <span className="font-bold text-emerald-700">{scanResult.claimedProtein || 'N/A'}</span>
+              <span className="font-bold text-emerald-700">{scanResult.claimedProtein || 'Unknown'}</span>
             </div>
             <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
               <span className="text-[10px] text-slate-400 block uppercase">Carbs</span>
-              <span className="font-bold text-slate-900">{scanResult.carbs || 'N/A'}</span>
+              <span className="font-bold text-slate-900">{scanResult.carbs || 'Unknown'}</span>
             </div>
             <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 col-span-2 sm:col-span-1">
               <span className="text-[10px] text-slate-400 block uppercase">Sugar</span>
-              <span className="font-bold text-slate-900">{scanResult.sugar || 'N/A'}</span>
+              <span className="font-bold text-slate-900">{scanResult.sugar || 'Unknown'}</span>
             </div>
           </div>
 

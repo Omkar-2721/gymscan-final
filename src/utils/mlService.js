@@ -7,6 +7,7 @@
  */
 
 import { scanTextForBannedAndContamination, BANNED_LIST_DISCLAIMER } from '../data/bannedSubstances.js';
+import { getFreshIdToken } from '../lib/apiClient.js';
 
 const ML_TIMEOUT_MS = 7000;
 const HEALTH_TIMEOUT_MS = 3500;
@@ -17,7 +18,7 @@ export function getMlBaseUrl() {
     return process.env.GYMSCAN_ML_URL.replace(/\/$/, '');
   }
   try {
-    const viteUrl = import.meta?.env?.VITE_ML_SERVICE_URL;
+    const viteUrl = import.meta.env ? import.meta.env.VITE_ML_SERVICE_URL : null;
     if (viteUrl) return String(viteUrl).replace(/\/$/, '');
   } catch (_) {}
   return '/api/ml';
@@ -64,16 +65,29 @@ export async function checkMLHealth() {
   }
 }
 
+async function getAuthHeaders() {
+  if (typeof window === 'undefined') return { 'Content-Type': 'application/json' };
+  try {
+    const tok = await getFreshIdToken(false);
+    return tok
+      ? { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` }
+      : { 'Content-Type': 'application/json' };
+  } catch {
+    return { 'Content-Type': 'application/json' };
+  }
+}
+
 /**
  * Optional EasyOCR endpoint (`POST /api/ml/ocr`).
  */
 export async function extractTextWithEasyOCR(imageDataUrl) {
   const baseUrl = getMlBaseUrl();
+  const headers = await getAuthHeaders();
   const res = await fetchWithTimeout(
     `${baseUrl}/ocr`,
     {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({ image_base64: imageDataUrl }),
     },
     EASYOCR_TIMEOUT_MS
@@ -109,15 +123,26 @@ export function enforcePostScoringRules(rawScore, ctx) {
     unrecognizedRatio = 0,
     ocrMatchConfidence = 1,
     recognizedCount = null,
+    allNutritionUnknown = false,
     isNonLabel = false,
+    trustedCatalogBaseline = false,
+    enoughIngredientsRead = null,
     baseWhy = [],
   } = ctx;
 
+  const fewIngredients =
+    enoughIngredientsRead !== null
+      ? !enoughIngredientsRead
+      : recognizedCount !== null && recognizedCount < 3;
+
   const shouldBlock =
     isNonLabel ||
-    (bannedCount === 0 && recognizedCount !== null && recognizedCount === 0) ||
-    (bannedCount === 0 && recognizedCount !== null && recognizedCount < 2 && ocrMatchConfidence < 0.45) ||
-    (bannedCount === 0 && recognizedCount === null && (unrecognizedRatio > 0.70 || ocrMatchConfidence < 0.30));
+    (!trustedCatalogBaseline &&
+      bannedCount === 0 &&
+      (fewIngredients ||
+        allNutritionUnknown ||
+        unrecognizedRatio > 0.40 ||
+        ocrMatchConfidence < 0.30));
 
   if (shouldBlock) {
     const reasons = [...baseWhy];
@@ -127,25 +152,35 @@ export function enforcePostScoringRules(rawScore, ctx) {
         impact: 0,
         detail: "This doesn't look like a product label.",
       });
-    } else if (recognizedCount === 0) {
-      reasons.push({
-        label: 'No supplement ingredients matched',
-        impact: 0,
-        detail: 'Not enough readable data — retake clear photo of the Ingredients box.',
-      });
     } else {
-      reasons.push({
-        label: `Readable confidence ${Math.round(ocrMatchConfidence * 100)}%`,
-        impact: 0,
-        detail: 'Retake clear photo of the Ingredients box.',
-      });
+      if (fewIngredients) {
+        reasons.push({
+          label: `Too few real ingredients read (${recognizedCount ?? 0})`,
+          impact: 0,
+          detail: 'Add a clear photo of the Ingredients list so every compound can be checked.',
+        });
+      }
+      if (unrecognizedRatio > 0.40) {
+        reasons.push({
+          label: `${Math.round(unrecognizedRatio * 100)}% unrecognized ingredients (>40% limit)`,
+          impact: 0,
+          detail: 'Too many unknown terms to calculate a reliable purity score.',
+        });
+      }
+      if (allNutritionUnknown) {
+        reasons.push({
+          label: 'All nutrition fields are Unknown',
+          impact: 0,
+          detail: 'Add a clear photo of the Supplement Facts / Nutrition Facts table.',
+        });
+      }
     }
     return {
       score: null,
       scoreBlocked: true,
       verdict: isNonLabel
         ? "This doesn't look like a product label"
-        : 'Not enough readable data - retake photo',
+        : 'Not enough data',
       whyThisScore: reasons,
     };
   }
@@ -253,16 +288,18 @@ export async function analyzeWithMLPipeline({ rawText, localResult }) {
     const sugarVal =
       macros.sugarG ?? (isZeroProteinCat ? 0 : parseOptionalNumber(localResult.sugar));
 
+    const mlHeaders = await getAuthHeaders();
+
     // Run /classify and /spiking concurrently
     const [classifyRes, spikingRes] = await Promise.all([
       fetchWithTimeout(`${baseUrl}/classify`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: mlHeaders,
         body: JSON.stringify({ ingredients: rawTokens, raw_text: rawText || '' }),
       }),
       fetchWithTimeout(`${baseUrl}/spiking`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: mlHeaders,
         body: JSON.stringify({
           ingredients: rawTokens,
           raw_text: rawText || '',
@@ -418,7 +455,7 @@ export async function analyzeWithMLPipeline({ rawText, localResult }) {
 
     const scoreRes = await fetchWithTimeout(`${baseUrl}/score`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: mlHeaders,
       body: JSON.stringify({
         harmful_count: harmfulCount,
         banned_count: bannedCount,
@@ -444,6 +481,15 @@ export async function analyzeWithMLPipeline({ rawText, localResult }) {
     const scoreData = await scoreRes.json();
     const finalRecognizedCount = mappedIngredientsList.filter((i) => !i.unrecognized).length;
 
+    const mlAllNutritionUnknown =
+      proteinVal == null &&
+      sugarVal == null &&
+      servingVal == null &&
+      localResult.calories === 'Unknown' &&
+      localResult.carbs === 'Unknown' &&
+      localResult.fat === 'Unknown' &&
+      localResult.caffeine === 'Unknown';
+
     // Re-run hard rule enforcement in JS too (ensures local fuzzy-caught SARMs/warnings also enforce <=20 / blocked)
     const enforced = scoreData.score_blocked
       ? {
@@ -459,6 +505,7 @@ export async function analyzeWithMLPipeline({ rawText, localResult }) {
           unrecognizedRatio,
           ocrMatchConfidence: matchConfFrac,
           recognizedCount: finalRecognizedCount,
+          allNutritionUnknown: mlAllNutritionUnknown,
           isNonLabel: Boolean(localResult.isNonLabel),
           baseWhy: scoreData.why_this_score || [],
         });

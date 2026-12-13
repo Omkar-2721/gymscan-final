@@ -1,6 +1,22 @@
 import { scanTextForBannedAndContamination, BANNED_LIST_DISCLAIMER } from '../data/bannedSubstances.js';
+import { RAW_CATALOG_ITEMS } from '../data/supplementCatalog.js';
 import { enforcePostScoringRules, getMlBaseUrl } from '../utils/mlService.js';
+import { parseLabelAndMatch, extractMacrosFromOCR } from '../utils/ocrEngine.js';
+import { getFreshIdToken } from '../lib/apiClient.js';
+import { extractMetadataFromText, computeExtractionConfidence } from './extractor.js';
+import { normalizeExtractedIngredients } from './normalizer.js';
 import { suggestSmartSwaps } from './swaps.js';
+import { normalizeNutritionSnapshot, normalizeResult } from './resultSchema.js';
+
+async function getOptionalAuthHeader() {
+  if (typeof window === 'undefined') return {};
+  try {
+    const tok = await getFreshIdToken(false);
+    return tok ? { Authorization: `Bearer ${tok}` } : {};
+  } catch {
+    return {};
+  }
+}
 
 export const STANDARD_DISCLAIMER =
   'Informational only, not medical advice. ' + BANNED_LIST_DISCLAIMER;
@@ -351,14 +367,293 @@ export function evaluateHealthProfile(healthProfile = {}, extracted, normalizedI
   return { alerts, extraPenalty, scoreCap };
 }
 
+function buildBlockedResult({
+  extracted,
+  normalized,
+  decoratedItems = [],
+  bannedScan = { bannedDetected: [], contaminationDetected: [] },
+  combinationAlerts = [],
+  claimChecks = [],
+  profileEval = { alerts: [] },
+  smartSwaps = { triggered: false, items: [] },
+  overallConfidence = 0,
+  isNonLabel = false,
+  missingBackPanel = false,
+  missingDataReasons = [],
+  verdictOverride = null,
+  reasonLabel = null,
+  reasonDetail = null,
+  extraRules = [],
+}) {
+  const verdictMsg =
+    verdictOverride ||
+    (isNonLabel
+      ? "This doesn't look like a product label"
+      : 'Not enough data');
+  const whyList =
+    missingDataReasons.length > 0
+      ? missingDataReasons.map((m) => ({
+          label: m.missing,
+          impact: 0,
+          detail: m.fix,
+        }))
+      : [
+          {
+            label:
+              reasonLabel ||
+              (isNonLabel ? 'Non-label image detected' : 'Insufficient readable data'),
+            impact: 0,
+            detail:
+              reasonDetail ||
+              (isNonLabel
+                ? "This doesn't look like a product label."
+                : 'Add a clear photo of the ingredients and nutrition panel to get a safety score.'),
+          },
+        ];
+
+  const nut = normalizeNutritionSnapshot(extracted || {});
+  const bannedList = bannedScan?.bannedDetected || [];
+  const contamList = bannedScan?.contaminationDetected || [];
+  const spikingRule = combinationAlerts.find((a) => a.id === 'AMINO_SPIKING_PATTERN');
+  const avoidCount = decoratedItems.filter((i) => i.badge === 'AVOID').length;
+  const cautionCount = decoratedItems.filter((i) => i.badge === 'CAUTION').length;
+
+  return normalizeResult({
+    id: 'scan-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+    source: extracted?.source || (extracted?.isDemoSample ? 'demo' : 'scan'),
+    isDemoSample: Boolean(extracted?.isDemoSample || extracted?.source === 'demo'),
+    priceINR: extracted?.priceINR ?? extracted?.price ?? null,
+    name: extracted?.productName || 'Unknown product',
+    nameSource: extracted?.nameSource || 'Unknown',
+    brand: extracted?.brand || 'Unknown Brand',
+    category: extracted?.category || 'Unknown',
+    isProductLabel: !isNonLabel,
+    photoTypes: extracted?.photoTypes || [],
+    missingBackPanel: Boolean(missingBackPanel || extracted?.missingBackPanel),
+    wasAnalyzed: false,
+    scoreBlocked: true,
+    purityScore: null,
+    riskLevel: bannedList.length > 0 ? 'danger' : 'warning',
+    verdict: verdictMsg,
+    missingDataReasons,
+    whyThisScore: whyList,
+    ingredientsList: decoratedItems,
+    combinationAlerts,
+    claimChecks,
+    personalizationAlerts: profileEval?.alerts || [],
+    bannedSubstancesDetected: bannedList,
+    contaminationRisksDetected: contamList,
+    smartSwaps,
+    cleanAlternatives: smartSwaps?.items || [],
+    saferAlternatives: smartSwaps?.items || [],
+    claimedProtein: nut.display.protein,
+    actualProtein: 'Unknown',
+    sugar: nut.display.sugar,
+    caffeine: nut.display.caffeine,
+    calories: nut.display.calories,
+    carbs: nut.display.carbs,
+    fat: nut.display.fat,
+    servingSize: nut.display.servingSize,
+    nutritionPerServing: extracted?.nutritionPerServing || (nut.hasAnyNutrition ? nut.numeric : null),
+    allergens: extracted?.allergens || [],
+    warnings: extracted?.warnings || [],
+    rawText: extracted?.rawText || '',
+    ocrEngineUsed: extracted?.engineUsed || 'tesseract.js',
+    ocrFallbackNotice: extracted?.fallbackReason || null,
+    ocrFallbackCode: extracted?.fallbackErrorCode || null,
+    catalogMatchUsed: Boolean(extracted?.catalogMatchUsed),
+    catalogBanner: extracted?.catalogBanner || null,
+    catalogReference: extracted?.catalogReference || null,
+    mlPowered: false,
+    mlFallback: true,
+    ocrMeta: {
+      ...(extracted?.ocrMeta || {}),
+      confidence: overallConfidence,
+      matchRate: normalized?.matchRatePct ?? 0,
+    },
+    scanDetails: {
+      proprietaryBlends: extracted?.proprietaryBlends || [],
+      corrections: normalized?.corrections || [],
+      frontClaims: extracted?.frontClaims || [],
+    },
+    debugInfo: {
+      rawExtractionJson: extracted,
+      engineUsed: extracted?.engineUsed,
+      modelUsed: extracted?.modelUsed || null,
+      requestStats: extracted?.requestStats || null,
+      fieldConfidence: extracted?.fieldConfidence,
+      rulesTriggered: [
+        isNonLabel ? 'NON_LABEL_IMAGE' : missingBackPanel ? 'MISSING_BACK_PANEL' : 'NOT_ENOUGH_DATA',
+        ...extraRules,
+      ],
+    },
+    flags: {
+      aminoSpiking: Boolean(spikingRule),
+      bannedSubstances: bannedList.length > 0,
+      contaminationRisk: contamList.length > 0,
+      fillerCount: avoidCount + cautionCount,
+      trueProteinRatio: 'Unknown',
+    },
+    disclaimer: STANDARD_DISCLAIMER,
+  });
+}
+
+function finalizeScoredResult({
+  extracted,
+  normalized,
+  decoratedItems,
+  bannedScan,
+  combinationAlerts,
+  claimChecks,
+  profileEval,
+  enforced,
+  baseScore,
+  rawWhyThisScore,
+  rulesTriggered,
+  bannedCount,
+  avoidCount,
+  cautionCount,
+  contamCount,
+  mlSpikingProb,
+  mlUsed,
+  hasFrontSupplementClues,
+  recognizedCount,
+  overallConfidence,
+  proteinG,
+  sugarG,
+}) {
+  if (enforced.scoreBlocked || enforced.score == null) {
+    return buildBlockedResult({
+      extracted,
+      normalized,
+      decoratedItems,
+      overallConfidence,
+      isNonLabel: extracted?.isProductLabel === false,
+      missingBackPanel: Boolean(extracted?.missingBackPanel),
+      verdictOverride: enforced.verdict,
+      reasonLabel: 'Not enough data',
+      extraRules: rulesTriggered,
+    });
+  }
+
+  let finalScore = Math.max(0, Math.min(96, Math.round(enforced.score)));
+  finalScore = Math.min(finalScore, profileEval.scoreCap);
+
+  const riskLevel =
+    bannedCount > 0 || mlSpikingProb >= 0.65 || finalScore < 50
+      ? 'danger'
+      : finalScore < 75 || cautionCount > 0 || avoidCount > 0
+      ? 'warning'
+      : 'safe';
+
+  const verdict =
+    bannedCount > 0
+      ? 'BANNED / UNSAFE — Do not consume'
+      : mlSpikingProb >= 0.65
+      ? 'High Amino-Spiking Risk — Low Intact Protein Quality'
+      : finalScore >= 80
+      ? 'Verified Clean Formula'
+      : finalScore >= 60
+      ? 'Moderate Purity — Review Flagged Additives'
+      : 'Low Purity Score — Safer Alternative Recommended';
+
+  const smartSwaps = suggestSmartSwaps({
+    category: extracted?.category || '',
+    purityScore: finalScore,
+    hasBanned: bannedCount > 0,
+    hasSpiking: mlSpikingProb >= 0.65,
+    excludeName: extracted?.productName || '',
+  });
+
+  const nut = normalizeNutritionSnapshot(extracted || {});
+  return normalizeResult({
+    id: 'scan-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+    source: extracted?.source || (extracted?.isDemoSample ? 'demo' : 'scan'),
+    isDemoSample: Boolean(extracted?.isDemoSample || extracted?.source === 'demo'),
+    priceINR: extracted?.priceINR ?? extracted?.price ?? null,
+    name: extracted?.productName || 'Unknown product',
+    nameSource: extracted?.nameSource || 'Unknown',
+    brand: extracted?.brand || 'Unknown Brand',
+    category: extracted?.category || 'Supplement',
+    isProductLabel: true,
+    photoTypes: extracted?.photoTypes || [],
+    missingBackPanel: false,
+    wasAnalyzed: true,
+    purityScore: finalScore,
+    scoreBlocked: false,
+    riskLevel,
+    verdict,
+    whyThisScore: enforced.whyThisScore || rawWhyThisScore,
+    ingredientsList: decoratedItems,
+    combinationAlerts,
+    claimChecks,
+    personalizationAlerts: profileEval.alerts,
+    bannedSubstancesDetected: bannedScan.bannedDetected,
+    contaminationRisksDetected: bannedScan.contaminationDetected,
+    smartSwaps,
+    cleanAlternatives: smartSwaps.items,
+    saferAlternatives: smartSwaps.items,
+    claimedProtein: nut.display.protein,
+    actualProtein:
+      proteinG != null
+        ? mlSpikingProb >= 0.65
+          ? `~${Math.round(proteinG * 0.62)}g est. intact`
+          : `${nut.display.protein} verified`
+        : 'Unknown',
+    sugar: nut.display.sugar,
+    caffeine: nut.display.caffeine,
+    calories: nut.display.calories,
+    carbs: nut.display.carbs,
+    fat: nut.display.fat,
+    servingSize: nut.display.servingSize,
+    nutritionPerServing: extracted?.nutritionPerServing || (nut.hasAnyNutrition ? nut.numeric : null),
+    allergens: extracted?.allergens || [],
+    warnings: extracted?.warnings || [],
+    rawText: extracted?.rawText || '',
+    ocrEngineUsed: extracted?.engineUsed || 'tesseract.js',
+    ocrFallbackNotice: extracted?.fallbackReason || null,
+    ocrFallbackCode: extracted?.fallbackErrorCode || null,
+    catalogMatchUsed: Boolean(extracted?.catalogMatchUsed),
+    catalogBanner: extracted?.catalogBanner || null,
+    catalogReference: extracted?.catalogReference || null,
+    mlPowered: mlUsed,
+    mlFallback: !mlUsed,
+    ocrMeta: {
+      ...(extracted?.ocrMeta || {}),
+      confidence: overallConfidence,
+      matchRate: normalized?.matchRatePct ?? 0,
+    },
+    scanDetails: {
+      proprietaryBlends: extracted?.proprietaryBlends || [],
+      corrections: normalized?.corrections || [],
+      frontClaims: extracted?.frontClaims || [],
+    },
+    debugInfo: {
+      rawExtractionJson: extracted,
+      engineUsed: extracted?.engineUsed,
+      modelUsed: extracted?.modelUsed || null,
+      requestStats: extracted?.requestStats || null,
+      fieldConfidence: extracted?.fieldConfidence,
+      rulesTriggered,
+    },
+    flags: {
+      aminoSpiking: mlSpikingProb >= 0.65,
+      bannedSubstances: bannedCount > 0,
+      contaminationRisk: contamCount > 0,
+      fillerCount: avoidCount + cautionCount,
+      trueProteinRatio: finalScore >= 75 ? '85-95%' : finalScore >= 50 ? '60-74%' : '35-55%',
+    },
+    disclaimer: STANDARD_DISCLAIMER,
+  });
+}
+
 /**
- * STAGE 4 FULL DETERMINISTIC ANALYSIS (+ optional Python FastAPI ML enrichment).
+ * Computes deterministic synchronous scoring state (single source of truth for offline Scanner, Compare & GymGuard).
  */
-export async function analyzeNormalizedProduct({
+export function evaluateDeterministicBaseline({
   extracted,
   normalized,
   healthProfile = {},
-  useMLService = true,
 } = {}) {
   const items = normalized?.items || [];
   const rawTokens = items.map((i) => i.raw);
@@ -369,24 +664,96 @@ export async function analyzeNormalizedProduct({
   const totalCount = normalized?.totalCount || 0;
   const unrecognizedCount = normalized?.unrecognizedCount || 0;
   const unrecognizedRatio = normalized?.unrecognizedRatio ?? 1;
-  const overallConfidence = Number(extracted?.fieldConfidence?.overall ?? extracted?.ocrMeta?.confidence ?? 80);
-  const ocrMatchConfFrac = Math.max(0.1, Math.min(1, overallConfidence / 100));
 
-  // Hard guard: Genuine non-label OR zero readable evidence -> honest N/A
-  // Note: If OCR clearly read a supplement product front (confidence >= 55% + category or protein),
-  // score conservatively instead of blanking out to N/A while warning that full ingredient list wasn't shown.
-  const hasFrontSupplementClues =
-    extracted?.isProductLabel !== false &&
-    ocrMatchConfFrac >= 0.55 &&
-    Boolean(extracted?.category && extracted.category !== 'Unknown');
+  const nutEval = normalizeNutritionSnapshot(extracted || {});
+  const sugarG = nutEval.numeric.sugar_g;
+  const proteinG = nutEval.numeric.protein_g;
+  const servingG = nutEval.numeric.servingSizeG ?? parseServingGrams(extracted?.servingSize, extracted);
+  const calories = nutEval.numeric.calories;
+  const carbsG = nutEval.numeric.carbs_g;
+  const fatG = nutEval.numeric.fat_g;
+  const caffeineMg = nutEval.numeric.caffeine_mg;
+
+  const allNutritionUnknown = !nutEval.hasAnyNutrition;
+
+  // Honest extraction confidence from ingredient match rate + nutrition presence (not raw OCR confidence)
+  const overallConfidence = computeExtractionConfidence({
+    recognizedCount,
+    totalCount,
+    protein_g: proteinG,
+    sugar_g: sugarG,
+    servingSize: servingG,
+    calories,
+    carbs_g: carbsG,
+    fat_g: fatG,
+    caffeine_mg: caffeineMg,
+  });
+  const ocrMatchConfFrac = Math.max(0, Math.min(1, overallConfidence / 100));
 
   const isNonLabel = extracted?.isProductLabel === false;
+  const trustedCatalog = Boolean(extracted?.trustedCatalogEntry);
+  const missingBackPanel = Boolean(
+    extracted?.missingBackPanel ||
+      (!isNonLabel &&
+        !trustedCatalog &&
+        recognizedCount === 0 &&
+        allNutritionUnknown &&
+        (extracted?.photoTypes?.includes('front') ||
+          extracted?.catalogMatchUsed ||
+          extracted?.productName ||
+          extracted?.brand))
+  );
+
+  const enoughIngredientsRead = recognizedCount >= 3;
+
+  const missingDataReasons = [];
+  if (isNonLabel) {
+    missingDataReasons.push({
+      code: 'non_label',
+      missing: 'No supplement label was detected in this photo',
+      fix: 'Upload a clear photo of the product label or ingredients list.',
+    });
+  } else if (!trustedCatalog) {
+    if (missingBackPanel) {
+      missingDataReasons.push({
+        code: 'missing_back_panel',
+        missing: 'Ingredients list and Nutrition / Supplement Facts panel are missing (front of pack only)',
+        fix: 'Add a clear photo of the back Ingredients and Supplement Facts panel to calculate a safety score.',
+      });
+    } else {
+      if (!enoughIngredientsRead) {
+        missingDataReasons.push({
+          code: 'few_ingredients',
+          missing: `Too few real ingredients were read (${recognizedCount} matched; minimum 3 required)`,
+          fix: 'Capture the full Ingredients paragraph straight-on in even light without glare.',
+        });
+      }
+      if (totalCount > 0 && unrecognizedRatio > 0.40) {
+        missingDataReasons.push({
+          code: 'high_unrecognized',
+          missing: `${Math.round(unrecognizedRatio * 100)}% of extracted ingredients were unrecognized (limit 40%)`,
+          fix: 'Retake or crop closely around the Ingredients text without marketing graphics.',
+        });
+      }
+      if (allNutritionUnknown) {
+        missingDataReasons.push({
+          code: 'missing_nutrition',
+          missing: 'All nutrition fields (serving size, protein, calories, sugar) are Unknown',
+          fix: 'Add a photo of the Nutrition / Supplement Facts table.',
+        });
+      }
+    }
+  }
+
   const isInsufficient =
     isNonLabel ||
-    (!hasFrontSupplementClues &&
-      ((bannedScan.bannedDetected.length === 0 && totalCount === 0) ||
-        (bannedScan.bannedDetected.length === 0 && recognizedCount === 0) ||
-        (bannedScan.bannedDetected.length === 0 && recognizedCount < 2 && ocrMatchConfFrac < 0.45)));
+    (!trustedCatalog &&
+      bannedScan.bannedDetected.length === 0 &&
+      (missingBackPanel ||
+        totalCount === 0 ||
+        !enoughIngredientsRead ||
+        unrecognizedRatio > 0.40 ||
+        allNutritionUnknown));
 
   const decoratedItems = items.map((it) => {
     const badge = toStatusBadge(it, bannedScan.bannedDetected);
@@ -399,78 +766,44 @@ export async function analyzeNormalizedProduct({
     };
   });
 
+  // Always run deterministic safety rules on whatever data WAS read (even when scoreBlocked is true)
+  const hasAnyIngsOrClaims = decoratedItems.length > 0 || (extracted?.frontClaims?.length || 0) > 0;
+  const combinationAlerts = hasAnyIngsOrClaims ? evaluateCombinationRules(decoratedItems, extracted) : [];
+  const claimChecks = hasAnyIngsOrClaims ? verifyMarketingClaims(extracted, decoratedItems) : [];
+  const profileEval = hasAnyIngsOrClaims
+    ? evaluateHealthProfile(healthProfile, extracted, decoratedItems, bannedScan.bannedDetected)
+    : { alerts: [], scoreCap: 100 };
+
   if (isInsufficient) {
-    const verdictMsg = isNonLabel
-      ? "This doesn't look like a product label"
-      : 'Not enough readable data - retake photo';
+    const partialSwaps =
+      bannedScan.bannedDetected.length > 0 || combinationAlerts.some((a) => a.id === 'AMINO_SPIKING_PATTERN')
+        ? suggestSmartSwaps({
+            category: extracted?.category || '',
+            purityScore: 30,
+            hasBanned: bannedScan.bannedDetected.length > 0,
+            hasSpiking: combinationAlerts.some((a) => a.id === 'AMINO_SPIKING_PATTERN'),
+            excludeName: extracted?.productName || '',
+          })
+        : { triggered: false, items: [] };
+
     return {
-      id: 'scan-' + Date.now(),
-      name: extracted?.productName || (isNonLabel ? 'Non-Label Photo' : 'Unreadable Scan'),
-      brand: extracted?.brand || 'GymScan Audit',
-      category: extracted?.category || 'Unknown',
-      isProductLabel: !isNonLabel,
-      scoreBlocked: true,
-      purityScore: null,
-      riskLevel: 'warning',
-      verdict: verdictMsg,
-      whyThisScore: [
-        {
-          label: isNonLabel ? 'Non-label image detected' : 'Insufficient readable ingredients',
-          impact: 0,
-          detail: isNonLabel
-            ? "This doesn't look like a product label."
-            : 'Retake a clearer close-up photo of the Ingredients box or paste ingredients manually.',
-        },
-      ],
-      ingredientsList: decoratedItems,
-      combinationAlerts: [],
-      claimChecks: [],
-      personalizationAlerts: [],
-      bannedSubstancesDetected: [],
-      contaminationRisksDetected: [],
-      smartSwaps: { triggered: false, items: [] },
-      claimedProtein: extracted?.protein_g != null ? `${extracted.protein_g}g` : 'Unknown',
-      sugar: extracted?.sugar_g != null ? `${extracted.sugar_g}g` : 'Unknown',
-      caffeine: extracted?.caffeine_mg != null ? `${extracted.caffeine_mg}mg` : 'Unknown',
-      servingSize: extracted?.servingSize || 'Unknown',
-      allergens: extracted?.allergens || [],
-      warnings: extracted?.warnings || [],
-      ocrEngineUsed: extracted?.engineUsed || 'tesseract.js',
-      ocrFallbackNotice: extracted?.fallbackReason || null,
-      ocrMeta: {
-        confidence: overallConfidence,
-        matchRate: normalized?.matchRatePct ?? 0,
-        ...(extracted?.ocrMeta || {}),
-      },
-      scanDetails: {
-        proprietaryBlends: extracted?.proprietaryBlends || [],
-        corrections: normalized?.corrections || [],
-      },
-      debugInfo: {
-        rawExtractionJson: extracted,
-        engineUsed: extracted?.engineUsed,
-        fieldConfidence: extracted?.fieldConfidence,
-        rulesTriggered: [isNonLabel ? 'NON_LABEL_IMAGE' : 'INSUFFICIENT_INGREDIENTS'],
-      },
-      flags: {
-        aminoSpiking: false,
-        bannedSubstances: false,
-        contaminationRisk: false,
-        fillerCount: 0,
-      },
-      disclaimer: STANDARD_DISCLAIMER,
+      blocked: true,
+      result: buildBlockedResult({
+        extracted,
+        normalized,
+        decoratedItems,
+        bannedScan,
+        combinationAlerts,
+        claimChecks,
+        profileEval,
+        smartSwaps: partialSwaps,
+        overallConfidence,
+        isNonLabel,
+        missingBackPanel,
+        missingDataReasons,
+      }),
     };
   }
-
-  // Run deterministic interaction, claim verification & health profile checks
-  const combinationAlerts = evaluateCombinationRules(decoratedItems, extracted);
-  const claimChecks = verifyMarketingClaims(extracted, decoratedItems);
-  const profileEval = evaluateHealthProfile(
-    healthProfile,
-    extracted,
-    decoratedItems,
-    bannedScan.bannedDetected
-  );
 
   const bannedCount = Math.max(
     bannedScan.bannedDetected.length,
@@ -527,27 +860,15 @@ export async function analyzeNormalizedProduct({
     rulesTriggered.push('UNRECOGNIZED_PENALTY');
   }
 
-  const sugarG = extracted?.sugar_g ?? extracted?.nutritionPerServing?.sugar_g ?? null;
-  const proteinG = extracted?.protein_g ?? extracted?.nutritionPerServing?.protein_g ?? null;
-  const servingG = parseServingGrams(extracted?.servingSize, extracted);
-
   if (sugarG != null && sugarG > 3) {
     const p = Math.min(18, Math.round((sugarG - 2) * 1.2));
     baseScore -= p;
     whyThisScore.push({ label: `Added/High sugar (${sugarG}g/serving)`, impact: -p });
     rulesTriggered.push('HIGH_SUGAR');
   }
-  if (recognizedCount === 0 && hasFrontSupplementClues) {
-    baseScore -= 24;
-    whyThisScore.push({
-      label: 'Front label only (back Ingredients panel missing — conservative baseline estimate)',
-      impact: -24,
-    });
-    rulesTriggered.push('FRONT_LABEL_ESTIMATE');
-  }
   if (sugarG == null && proteinG == null) {
     baseScore -= 6;
-    whyThisScore.push({ label: 'Missing nutrition macros ("Unknown" risk deduction)', impact: -6 });
+    whyThisScore.push({ label: 'Missing protein/sugar macros ("Unknown" risk deduction)', impact: -6 });
     rulesTriggered.push('MISSING_MACROS');
   }
 
@@ -571,42 +892,138 @@ export async function analyzeNormalizedProduct({
     rulesTriggered.push('PERSONAL_PROFILE_CONFLICT');
   }
 
-  // Optional Python FastAPI ML enrichment when browser/server is live
+  const baseSpikingProb = spikingRule ? 0.78 : 0.08;
+
+  const enforcedSync = enforcePostScoringRules(baseScore, {
+    bannedCount,
+    spikingProb: baseSpikingProb,
+    hasPropBlend,
+    unrecognizedRatio,
+    ocrMatchConfidence: ocrMatchConfFrac,
+    recognizedCount,
+    enoughIngredientsRead,
+    allNutritionUnknown,
+    isNonLabel: false,
+    trustedCatalogBaseline: trustedCatalog,
+    baseWhy: whyThisScore,
+  });
+
+  const syncResult = finalizeScoredResult({
+    extracted,
+    normalized,
+    decoratedItems,
+    bannedScan,
+    combinationAlerts,
+    claimChecks,
+    profileEval,
+    enforced: enforcedSync,
+    baseScore,
+    rawWhyThisScore: whyThisScore,
+    rulesTriggered,
+    bannedCount,
+    avoidCount,
+    cautionCount,
+    contamCount,
+    mlSpikingProb: baseSpikingProb,
+    mlUsed: false,
+    hasFrontSupplementClues: false,
+    recognizedCount,
+    overallConfidence,
+    proteinG,
+    sugarG,
+  });
+
+  return {
+    blocked: false,
+    result: syncResult,
+    ctx: {
+      rawBaseScore: baseScore,
+      whyThisScore,
+      rulesTriggered,
+      decoratedItems,
+      bannedScan,
+      combinationAlerts,
+      claimChecks,
+      profileEval,
+      bannedCount,
+      avoidCount,
+      cautionCount,
+      contamCount,
+      sweetenerCount,
+      colorCount,
+      hasPropBlend,
+      baseSpikingProb,
+      hasFrontSupplementClues: false,
+      recognizedCount,
+      overallConfidence,
+      ocrMatchConfFrac,
+      effectiveRecognizedForGate: recognizedCount,
+      effectiveUnrecRatio: unrecognizedRatio,
+      enoughIngredientsRead,
+      allNutritionUnknown,
+      trustedCatalog,
+      rawTokens,
+      fullTextBlob,
+      proteinG,
+      sugarG,
+      servingG,
+    },
+  };
+}
+
+/**
+ * STAGE 4 FULL DETERMINISTIC ANALYSIS (+ optional Python FastAPI ML enrichment).
+ */
+export async function analyzeNormalizedProduct({
+  extracted,
+  normalized,
+  healthProfile = {},
+  useMLService = true,
+} = {}) {
+  const baseline = evaluateDeterministicBaseline({ extracted, normalized, healthProfile });
+  if (baseline.blocked || !baseline.ctx) {
+    return baseline.result;
+  }
+
+  const c = baseline.ctx;
   let mlUsed = false;
-  let mlSpikingProb = spikingRule ? 0.78 : 0.08;
+  let mlSpikingProb = c.baseSpikingProb;
+  let enrichedBase = c.rawBaseScore;
+
   if (useMLService && typeof fetch === 'function') {
     try {
       const mlBase = getMlBaseUrl();
+      const authHdr = await getOptionalAuthHeader();
       const [spRes, scRes] = await Promise.all([
         fetch(`${mlBase}/spiking`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', ...authHdr },
           body: JSON.stringify({
-            ingredients: rawTokens,
-            raw_text: fullTextBlob,
-            claimed_protein_g: proteinG ?? 0,
-            serving_size_g: servingG ?? 32,
+            ingredients: c.rawTokens,
+            raw_text: c.fullTextBlob,
+            claimed_protein_g: c.proteinG ?? 0,
+            serving_size_g: c.servingG ?? 32,
             category: extracted?.category || '',
           }),
           signal: AbortSignal.timeout(2500),
         }),
         fetch(`${mlBase}/score`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', ...authHdr },
           body: JSON.stringify({
-            harmful_count: avoidCount + contamCount,
-            banned_count: bannedCount,
-            artificial_sweetener_count: sweetenerCount,
-            artificial_color_count: colorCount,
-            sugar_g: sugarG ?? 0,
-            protein_per_serving_g: proteinG ?? 20,
-            serving_size_g: servingG ?? 32,
-            protein_percent: proteinG != null && servingG ? (proteinG / servingG) * 100 : null,
+            harmful_count: c.avoidCount + c.contamCount,
+            banned_count: c.bannedCount,
+            artificial_sweetener_count: c.sweetenerCount,
+            artificial_color_count: c.colorCount,
+            sugar_g: c.sugarG ?? 0,
+            protein_per_serving_g: c.proteinG ?? 20,
+            serving_size_g: c.servingG ?? 32,
+            protein_percent: c.proteinG != null && c.servingG ? (c.proteinG / c.servingG) * 100 : null,
             spiking_risk_probability: mlSpikingProb,
-            blend_transparency: hasPropBlend ? 0.2 : 1.0,
-            unrecognized_ratio: unrecognizedRatio,
-            ocr_match_confidence: ocrMatchConfFrac,
-            recognized_count: hasFrontSupplementClues ? Math.max(2, recognizedCount) : recognizedCount,
+            blend_transparency: c.hasPropBlend ? 0.2 : 1.0,
+            unrecognized_ratio: normalized?.unrecognizedRatio ?? 0,
+            ocr_match_confidence: c.ocrMatchConfFrac,
+            recognized_count: c.recognizedCount,
             is_non_label: false,
           }),
           signal: AbortSignal.timeout(2500),
@@ -617,133 +1034,220 @@ export async function analyzeNormalizedProduct({
         const scData = await scRes.json();
         mlSpikingProb = Math.max(mlSpikingProb, Number(spData.probability || 0));
         if (typeof scData.score === 'number') {
-          baseScore = Math.round(baseScore * 0.6 + scData.score * 0.4);
+          enrichedBase = Math.round(c.rawBaseScore * 0.6 + scData.score * 0.4);
           mlUsed = true;
-          rulesTriggered.push('ML_ENSEMBLE');
+          c.rulesTriggered.push('ML_ENSEMBLE');
         }
       }
     } catch (_) {
-      // Offline / deterministic parity continues smoothly
+      // Offline / deterministic baseline already holds cleanly
     }
   }
 
-  // Hard safety caps enforced cleanly
-  const effectiveRecognizedForGate = hasFrontSupplementClues
-    ? Math.max(2, recognizedCount)
-    : recognizedCount;
-  const enforced = enforcePostScoringRules(baseScore, {
-    bannedCount,
+  if (!mlUsed) {
+    return baseline.result;
+  }
+
+  const enforced = enforcePostScoringRules(enrichedBase, {
+    bannedCount: c.bannedCount,
     spikingProb: mlSpikingProb,
-    hasPropBlend,
-    unrecognizedRatio: hasFrontSupplementClues ? Math.min(unrecognizedRatio, 0.35) : unrecognizedRatio,
-    ocrMatchConfidence: ocrMatchConfFrac,
-    recognizedCount: effectiveRecognizedForGate,
+    hasPropBlend: c.hasPropBlend,
+    unrecognizedRatio: c.effectiveUnrecRatio,
+    ocrMatchConfidence: c.ocrMatchConfFrac,
+    recognizedCount: c.effectiveRecognizedForGate,
+    enoughIngredientsRead: c.enoughIngredientsRead,
+    allNutritionUnknown: c.allNutritionUnknown,
     isNonLabel: false,
-    baseWhy: whyThisScore,
+    trustedCatalogBaseline: c.trustedCatalog,
+    baseWhy: c.whyThisScore,
   });
 
-  let finalScore = enforced.score ?? Math.max(0, Math.min(96, Math.round(baseScore)));
-  finalScore = Math.min(finalScore, profileEval.scoreCap);
+  return finalizeScoredResult({
+    extracted,
+    normalized,
+    decoratedItems: c.decoratedItems,
+    bannedScan: c.bannedScan,
+    combinationAlerts: c.combinationAlerts,
+    claimChecks: c.claimChecks,
+    profileEval: c.profileEval,
+    enforced,
+    baseScore: enrichedBase,
+    rawWhyThisScore: c.whyThisScore,
+    rulesTriggered: c.rulesTriggered,
+    bannedCount: c.bannedCount,
+    avoidCount: c.avoidCount,
+    cautionCount: c.cautionCount,
+    contamCount: c.contamCount,
+    mlSpikingProb,
+    mlUsed: true,
+    hasFrontSupplementClues: c.hasFrontSupplementClues,
+    recognizedCount: c.recognizedCount,
+    overallConfidence: c.overallConfidence,
+    proteinG: c.proteinG,
+    sugarG: c.sugarG,
+  });
+}
 
-  const riskLevel =
-    bannedCount > 0 || mlSpikingProb >= 0.65 || finalScore < 50
-      ? 'danger'
-      : finalScore < 75 || cautionCount > 0 || avoidCount > 0 || (recognizedCount === 0 && hasFrontSupplementClues)
-      ? 'warning'
-      : 'safe';
+function buildInputFromRawText(
+  rawText,
+  preferredName = null,
+  preferredBrand = null,
+  macroOverrides = null,
+  ocrQualityMeta = null,
+  { trustedCatalogEntry = false } = {}
+) {
+  const cleanText = String(rawText || '').trim();
+  const parsed = parseLabelAndMatch(cleanText);
+  const ocrMacros = extractMacrosFromOCR(cleanText);
+  const meta = extractMetadataFromText(cleanText, preferredName);
 
-  const verdict =
-    bannedCount > 0
-      ? 'BANNED / UNSAFE — Do not consume'
-      : recognizedCount === 0 && hasFrontSupplementClues
-      ? 'Front Label Estimate — Upload Back Ingredients Photo for Full Audit'
-      : mlSpikingProb >= 0.65
-      ? 'High Amino-Spiking Risk — Low Intact Protein Quality'
-      : finalScore >= 80
-      ? 'Verified Clean Formula'
-      : finalScore >= 60
-      ? 'Moderate Purity — Review Flagged Additives'
-      : 'Low Purity Score — Safer Alternative Recommended';
+  const proteinG =
+    macroOverrides?.proteinG !== undefined ? macroOverrides.proteinG : ocrMacros.proteinG;
+  const sugarG =
+    macroOverrides?.sugarG !== undefined ? macroOverrides.sugarG : ocrMacros.sugarG;
+  const calories =
+    macroOverrides?.calories !== undefined ? macroOverrides.calories : ocrMacros.calories;
+  const carbsG =
+    macroOverrides?.carbsG !== undefined ? macroOverrides.carbsG : ocrMacros.carbsG;
+  const fatG =
+    macroOverrides?.fatG !== undefined ? macroOverrides.fatG : ocrMacros.fatG;
+  const servingG =
+    macroOverrides?.servingSizeG !== undefined
+      ? macroOverrides.servingSizeG
+      : ocrMacros.servingSizeG;
 
-  const smartSwaps = suggestSmartSwaps({
-    category: extracted?.category || '',
-    purityScore: finalScore,
-    hasBanned: bannedCount > 0,
-    hasSpiking: mlSpikingProb >= 0.65,
-    excludeName: extracted?.productName || '',
+  const conf = computeExtractionConfidence({
+    recognizedCount: parsed.recognizedCount,
+    totalCount: parsed.totalCount,
+    protein_g: proteinG,
+    sugar_g: sugarG,
+    servingSize: servingG,
+    calories,
+    carbs_g: carbsG,
+    fat_g: fatG,
+    caffeine_mg: meta.caffeine_mg,
   });
 
-  return {
-    id: 'scan-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
-    name: extracted?.productName || 'Scanned Supplement',
-    brand: extracted?.brand || 'Unknown Brand',
-    category: extracted?.category || 'Supplement',
+  const extracted = {
     isProductLabel: true,
-    purityScore: finalScore,
-    scoreBlocked: false,
-    riskLevel,
-    verdict,
-    whyThisScore: enforced.whyThisScore || whyThisScore,
-    ingredientsList: decoratedItems,
-    combinationAlerts,
-    claimChecks,
-    personalizationAlerts: profileEval.alerts,
-    bannedSubstancesDetected: bannedScan.bannedDetected,
-    contaminationRisksDetected: bannedScan.contaminationDetected,
-    smartSwaps,
-    cleanAlternatives: smartSwaps.items,
-    saferAlternatives: smartSwaps.items,
-    claimedProtein: proteinG != null ? `${proteinG}g` : 'Unknown',
-    actualProtein:
-      proteinG != null
-        ? mlSpikingProb >= 0.65
-          ? `~${Math.round(proteinG * 0.62)}g est. intact`
-          : `${proteinG}g verified`
-        : 'Unknown',
-    sugar: sugarG != null ? `${sugarG}g` : 'Unknown',
-    caffeine: extracted?.caffeine_mg != null ? `${extracted.caffeine_mg}mg` : 'Unknown',
-    calories:
-      extracted?.nutritionPerServing?.calories != null
-        ? `${extracted.nutritionPerServing.calories} kcal`
-        : 'Unknown',
-    carbs:
-      extracted?.nutritionPerServing?.carbs_g != null
-        ? `${extracted.nutritionPerServing.carbs_g}g`
-        : 'Unknown',
-    fat:
-      extracted?.nutritionPerServing?.fat_g != null
-        ? `${extracted.nutritionPerServing.fat_g}g`
-        : 'Unknown',
-    servingSize: extracted?.servingSize || 'Unknown',
-    allergens: extracted?.allergens || [],
-    warnings: extracted?.warnings || [],
-    rawText: extracted?.rawText || '',
-    ocrEngineUsed: extracted?.engineUsed || 'tesseract.js',
-    ocrFallbackNotice: extracted?.fallbackReason || null,
-    mlPowered: mlUsed,
-    ocrMeta: {
-      confidence: overallConfidence,
-      matchRate: normalized?.matchRatePct ?? 0,
-      ...(extracted?.ocrMeta || {}),
+    trustedCatalogEntry,
+    productName: meta.productName || preferredName || 'Unknown product',
+    nameSource: preferredName ? 'Typed' : meta.nameSource,
+    brand: preferredBrand || meta.brand || null,
+    category: macroOverrides?.category || meta.category || 'Supplement',
+    frontClaims: meta.frontClaims || [],
+    ingredients: parsed.ingredients.map((i) => i.raw),
+    proprietaryBlends: parsed.proprietaryBlends || [],
+    nutritionPerServing: {
+      calories,
+      protein_g: proteinG,
+      carbs_g: carbsG,
+      sugar_g: sugarG,
+      fat_g: fatG,
+      servingSizeG: servingG,
     },
-    scanDetails: {
-      proprietaryBlends: extracted?.proprietaryBlends || [],
-      corrections: normalized?.corrections || [],
-      frontClaims: extracted?.frontClaims || [],
-    },
-    debugInfo: {
-      rawExtractionJson: extracted,
-      engineUsed: extracted?.engineUsed,
-      fieldConfidence: extracted?.fieldConfidence,
-      rulesTriggered,
-    },
-    flags: {
-      aminoSpiking: mlSpikingProb >= 0.65,
-      bannedSubstances: bannedCount > 0,
-      contaminationRisk: contamCount > 0,
-      fillerCount: avoidCount + cautionCount,
-      trueProteinRatio: finalScore >= 75 ? '85-95%' : finalScore >= 50 ? '60-74%' : '35-55%',
-    },
-    disclaimer: STANDARD_DISCLAIMER,
+    servingSize: servingG != null ? `${servingG}g` : null,
+    protein_g: proteinG,
+    sugar_g: sugarG,
+    caffeine_mg: meta.caffeine_mg,
+    allergens: meta.allergens,
+    warnings: meta.warnings,
+    rawText: cleanText,
+    fieldConfidence: { overall: conf },
+    engineUsed: ocrQualityMeta ? 'tesseract.js' : 'deterministic-engine',
+    ocrMeta: { confidence: conf },
   };
+
+  const normalized = normalizeExtractedIngredients(
+    extracted.ingredients,
+    extracted.proprietaryBlends
+  );
+
+  return { extracted, normalized };
+}
+
+/**
+ * Synchronous single-engine analysis from raw label text (used by catalog, Compare, GymGuard & offline tests).
+ */
+export function analyzeSupplementIngredients(
+  rawText,
+  preferredName = null,
+  preferredBrand = null,
+  _fallbackSlot = 'A',
+  macroOverrides = null,
+  ocrQualityMeta = null,
+  healthProfile = {}
+) {
+  const { extracted, normalized } = buildInputFromRawText(
+    rawText,
+    preferredName,
+    preferredBrand,
+    macroOverrides,
+    ocrQualityMeta
+  );
+  return evaluateDeterministicBaseline({ extracted, normalized, healthProfile }).result;
+}
+
+/**
+ * Async single-engine analysis with Python ML enrichment (used by Scanner & scoring parity suite).
+ */
+export async function analyzeTextWithMLFallback(
+  rawText,
+  preferredName = null,
+  preferredBrand = null,
+  _fallbackSlot = 'A',
+  macroOverrides = null,
+  ocrQualityMeta = null,
+  healthProfile = {}
+) {
+  const { extracted, normalized } = buildInputFromRawText(
+    rawText,
+    preferredName,
+    preferredBrand,
+    macroOverrides,
+    ocrQualityMeta
+  );
+  return analyzeNormalizedProduct({
+    extracted,
+    normalized,
+    healthProfile,
+    useMLService: true,
+  });
+}
+
+let cachedScoredCatalog = null;
+
+/**
+ * Scores every product in src/data/supplementCatalog.js using the exact same single engine
+ * as Scanner, Compare, and GymGuard so numbers are 100% identical across the entire app.
+ */
+export function getScoredSupplementCatalog() {
+  if (cachedScoredCatalog) return cachedScoredCatalog;
+  cachedScoredCatalog = RAW_CATALOG_ITEMS.map((item) => {
+    const { extracted, normalized } = buildInputFromRawText(
+      item.ingredientsText,
+      item.name,
+      item.brand,
+      {
+        category: item.category,
+        proteinG: item.proteinG,
+        servingSizeG: item.servingSizeG,
+        sugarG: item.sugarG,
+        calories: item.calories,
+        carbsG: item.carbsG,
+        fatG: item.fatG,
+      },
+      null,
+      { trustedCatalogEntry: true }
+    );
+    const analyzed = evaluateDeterministicBaseline({ extracted, normalized }).result;
+    return {
+      ...analyzed,
+      id: item.id,
+      priceINR: item.priceINR,
+      whyBetter: item.whyBetter || analyzed.verdict,
+      ingredientsText: item.ingredientsText,
+    };
+  });
+  return cachedScoredCatalog;
 }

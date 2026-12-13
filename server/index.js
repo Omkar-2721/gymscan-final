@@ -5,7 +5,19 @@ import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import Razorpay from 'razorpay';
-import scanRouter from './routes/scan.js';
+import { initFirebaseAdmin } from './firebaseAdmin.js';
+import {
+  requireAuth as defaultRequireAuth,
+  createRateLimiter,
+  isDevSkipAuthEnabled,
+} from './middleware/requireAuth.js';
+import { createScanRouter, getGeminiConfig, validateGeminiAtStartup } from './routes/scan.js';
+import {
+  getUserRecord,
+  saveUserRecord,
+  consumeUserScan,
+  activateUserPaidPlan,
+} from './userStore.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -13,64 +25,23 @@ const __dirname = path.dirname(__filename);
 // Load environment variables exclusively from /server/.env
 dotenv.config({ path: path.join(__dirname, '.env') });
 
-const app = express();
-const PORT = Number(process.env.PORT) || 5000;
-const ML_SERVICE_URL = (process.env.ML_SERVICE_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
-const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:3000';
-
-/**
- * Authoritative server-side plan catalog.
- * Amounts are strictly in the smallest currency unit (paise for INR).
- * Client-submitted amounts are NEVER trusted.
- */
 const PLAN_CATALOG = {
   pro_monthly: {
     id: 'pro_monthly',
     name: 'Pro Athlete (Monthly)',
-    amount: 19900, // INR 199.00
+    amount: 19900,
     currency: 'INR',
     billingCycle: 'monthly',
   },
   premium_yearly: {
     id: 'premium_yearly',
     name: 'Premium Elite (Yearly)',
-    amount: 149900, // INR 1499.00
+    amount: 149900,
     currency: 'INR',
     billingCycle: 'yearly',
   },
 };
 
-// Allow requests from the Vite frontend origin (plus standard localhost aliases)
-const allowedOrigins = new Set([
-  CLIENT_ORIGIN,
-  'http://localhost:3000',
-  'http://127.0.0.1:3000',
-  'http://localhost:3001',
-  'http://127.0.0.1:3001',
-]);
-
-app.use(
-  cors({
-    origin(origin, callback) {
-      // Allow same-origin / Vite proxy / curl requests with no Origin header
-      if (!origin || allowedOrigins.has(origin)) {
-        return callback(null, true);
-      }
-      return callback(new Error(`Origin ${origin} not allowed by CORS`));
-    },
-    methods: ['GET', 'POST', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization'],
-  })
-);
-
-// Mount multi-image Vision Extraction route BEFORE strict 100kb JSON limit
-app.use('/api/scan', scanRouter);
-
-app.use(express.json({ limit: '100kb' }));
-
-/**
- * Validates that Razorpay Test Mode keys exist in /server/.env.
- */
 function getRazorpayConfig() {
   const keyId = (process.env.RAZORPAY_KEY_ID || '').trim();
   const keySecret = (process.env.RAZORPAY_KEY_SECRET || '').trim();
@@ -79,12 +50,10 @@ function getRazorpayConfig() {
     return {
       ok: false,
       status: 503,
-      error:
-        'Razorpay test keys are not configured. Copy server/.env.example to server/.env and set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET.',
+      error: 'Razorpay test keys are not configured. Copy server/.env.example to server/.env and set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET.',
     };
   }
 
-  // Enforce Razorpay TEST MODE only
   if (!keyId.startsWith('rzp_test_')) {
     return {
       ok: false,
@@ -96,16 +65,11 @@ function getRazorpayConfig() {
   return { ok: true, keyId, keySecret };
 }
 
-/**
- * Resolves a valid paid plan either from planId or by strict matching against allowed catalog amounts.
- */
 function resolveServerPlan({ planId, amount, currency }) {
   if (typeof planId === 'string' && planId.trim()) {
     const cleanId = planId.trim().toLowerCase();
     return PLAN_CATALOG[cleanId] || null;
   }
-
-  // Fallback if client sends { amount, currency } without planId: strictly match catalog
   if (amount !== undefined && currency) {
     const numericAmount = Number(amount);
     const upperCurrency = String(currency).trim().toUpperCase();
@@ -115,179 +79,341 @@ function resolveServerPlan({ planId, amount, currency }) {
       ) || null
     );
   }
-
   return null;
 }
 
-// Health check endpoint
-app.get('/api/health', (_req, res) => {
-  const config = getRazorpayConfig();
-  res.json({
-    status: 'ok',
-    mode: 'test',
-    razorpayConfigured: config.ok,
-  });
-});
+export function createApp({ authMiddleware = defaultRequireAuth } = {}) {
+  const ML_SERVICE_URL = (process.env.ML_SERVICE_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
+  const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:3000';
+  const adminStatus = initFirebaseAdmin();
 
-/**
- * POST /api/payment/create-order
- * Accepts { planId } (or { amount, currency } strictly matched against PLAN_CATALOG).
- * Never trusts client-provided pricing; creates a Razorpay order and returns
- * { orderId, amount, currency, keyId, planId, planName }.
- */
-app.post('/api/payment/create-order', async (req, res, next) => {
-  try {
+  const app = express();
+  const authRateLimiter = createRateLimiter({ windowMs: 60_000, max: 40, prefix: 'user_auth' });
+  const paymentRateLimiter = createRateLimiter({ windowMs: 60_000, max: 20, prefix: 'payment' });
+  const mlRateLimiter = createRateLimiter({ windowMs: 60_000, max: 35, prefix: 'ml_proxy' });
+
+  const allowedOrigins = new Set([
+    CLIENT_ORIGIN,
+    'http://localhost:3000',
+    'http://127.0.0.1:3000',
+    'http://localhost:3001',
+    'http://127.0.0.1:3001',
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+  ]);
+
+  app.use(
+    cors({
+      origin(origin, callback) {
+        if (!origin || allowedOrigins.has(origin)) {
+          return callback(null, true);
+        }
+        return callback(new Error(`Origin ${origin} not allowed by CORS`));
+      },
+      methods: ['GET', 'POST', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'Authorization'],
+    })
+  );
+
+  // Mount Vision Extraction routes (requires verified Firebase user on POST /extract)
+  app.use('/api/scan', createScanRouter(authMiddleware));
+  app.use(express.json({ limit: '150kb' }));
+
+  // Public system health endpoint
+  app.get('/api/health', (_req, res) => {
     const config = getRazorpayConfig();
-    if (!config.ok) {
-      return res.status(config.status).json({ error: config.error });
-    }
-
-    const { planId, amount, currency, userEmail } = req.body || {};
-    const plan = resolveServerPlan({ planId, amount, currency });
-
-    if (!plan) {
-      return res.status(400).json({
-        error: 'Invalid or unsupported plan. Choose pro_monthly or premium_yearly.',
-      });
-    }
-
-    const razorpay = new Razorpay({
-      key_id: config.keyId,
-      key_secret: config.keySecret,
+    const gemini = getGeminiConfig();
+    res.json({
+      status: 'ok',
+      mode: 'test',
+      razorpayConfigured: config.ok,
+      firebaseAdminConfigured: adminStatus.configured,
+      devSkipAuth: isDevSkipAuthEnabled(),
+      geminiConfigured: gemini.configured,
+      geminiModel: gemini.configured ? gemini.model : null,
     });
+  });
 
-    const receipt = `gymscan_${plan.id}_${Date.now()}`.slice(0, 40);
-    const order = await razorpay.orders.create({
-      amount: plan.amount,
-      currency: plan.currency,
-      receipt,
-      notes: {
+  // Protected User Account & Plan State Endpoints (never trusts body uid or plan)
+  app.get('/api/user/me', authMiddleware, authRateLimiter, async (req, res, next) => {
+    try {
+      const record = await getUserRecord(req.user.uid, req.user.email);
+      res.json({
+        uid: req.user.uid,
+        email: req.user.email,
+        emailVerified: true,
+        plan: record.plan,
+        dailyUsage: record.dailyUsage,
+        paymentHistory: record.paymentHistory,
+        scanHistory: record.scanHistory,
+        savedItems: record.savedItems,
+        healthProfile: record.healthProfile,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/api/user/consume-scan', authMiddleware, mlRateLimiter, async (req, res, next) => {
+    try {
+      const result = await consumeUserScan(req.user.uid, req.user.email);
+      if (!result.allowed) {
+        return res.status(403).json({
+          allowed: false,
+          error: 'Daily free scan quota reached. Upgrade to Pro or Premium for unlimited scans.',
+          dailyUsage: result.doc.dailyUsage,
+        });
+      }
+      return res.json({ allowed: true, dailyUsage: result.doc.dailyUsage });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  app.post('/api/user/data', authMiddleware, authRateLimiter, async (req, res, next) => {
+    try {
+      const record = await getUserRecord(req.user.uid, req.user.email);
+      // Only update user collections; ignore any spoofed plan/uid fields
+      if (Array.isArray(req.body?.scanHistory)) {
+        record.scanHistory = req.body.scanHistory.slice(0, 50);
+      }
+      if (Array.isArray(req.body?.savedItems)) {
+        record.savedItems = req.body.savedItems.slice(0, 50);
+      }
+      if (req.body?.healthProfile && typeof req.body.healthProfile === 'object') {
+        record.healthProfile = req.body.healthProfile;
+      }
+      const saved = await saveUserRecord(req.user.uid, record);
+      return res.json({ ok: true, updatedAt: saved.updatedAt });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  // Protected Payment Endpoints (verified Firebase user + HMAC verification)
+  app.post('/api/payment/create-order', authMiddleware, paymentRateLimiter, async (req, res, next) => {
+    try {
+      const config = getRazorpayConfig();
+      if (!config.ok) {
+        return res.status(config.status).json({ error: config.error });
+      }
+
+      const { planId, amount, currency } = req.body || {};
+      const plan = resolveServerPlan({ planId, amount, currency });
+
+      if (!plan) {
+        return res.status(400).json({
+          error: 'Invalid or unsupported plan. Choose pro_monthly or premium_yearly.',
+        });
+      }
+
+      const razorpay = new Razorpay({
+        key_id: config.keyId,
+        key_secret: config.keySecret,
+      });
+
+      const receipt = `gymscan_${plan.id}_${Date.now()}`.slice(0, 40);
+      const order = await razorpay.orders.create({
+        amount: plan.amount,
+        currency: plan.currency,
+        receipt,
+        notes: {
+          planId: plan.id,
+          planName: plan.name,
+          billingCycle: plan.billingCycle,
+          uid: req.user.uid,
+          userEmail: req.user.email || 'verified-user',
+          mode: 'test',
+        },
+      });
+
+      return res.status(200).json({
+        orderId: order.id,
+        amount: order.amount,
+        currency: order.currency,
+        keyId: config.keyId,
         planId: plan.id,
         planName: plan.name,
-        billingCycle: plan.billingCycle,
-        userEmail: typeof userEmail === 'string' ? userEmail.slice(0, 120) : 'guest',
-        mode: 'test',
-      },
-    });
-
-    return res.status(200).json({
-      orderId: order.id,
-      amount: order.amount,
-      currency: order.currency,
-      keyId: config.keyId,
-      planId: plan.id,
-      planName: plan.name,
-    });
-  } catch (err) {
-    return next(err);
-  }
-});
-
-/**
- * POST /api/payment/verify
- * Verifies Razorpay Checkout signature using HMAC-SHA256 of `${order_id}|${payment_id}`.
- */
-app.post('/api/payment/verify', (req, res, next) => {
-  try {
-    const config = getRazorpayConfig();
-    if (!config.ok) {
-      return res.status(config.status).json({ success: false, error: config.error });
-    }
-
-    const { razorpay_order_id, razorpay_payment_id, razorpay_signature, planId } = req.body || {};
-
-    if (
-      typeof razorpay_order_id !== 'string' ||
-      !razorpay_order_id.trim() ||
-      typeof razorpay_payment_id !== 'string' ||
-      !razorpay_payment_id.trim() ||
-      typeof razorpay_signature !== 'string' ||
-      !razorpay_signature.trim()
-    ) {
-      return res.status(400).json({
-        success: false,
-        error: 'Missing required payment verification fields (razorpay_order_id, razorpay_payment_id, razorpay_signature).',
       });
+    } catch (err) {
+      return next(err);
     }
-
-    const payload = `${razorpay_order_id.trim()}|${razorpay_payment_id.trim()}`;
-    const expectedSignature = crypto
-      .createHmac('sha256', config.keySecret)
-      .update(payload)
-      .digest('hex');
-
-    const expectedBuf = Buffer.from(expectedSignature, 'utf8');
-    const receivedBuf = Buffer.from(razorpay_signature.trim(), 'utf8');
-
-    const isValid =
-      expectedBuf.length === receivedBuf.length &&
-      crypto.timingSafeEqual(expectedBuf, receivedBuf);
-
-    if (!isValid) {
-      return res.status(400).json({
-        success: false,
-        error: 'Signature verification failed. Payment could not be verified.',
-      });
-    }
-
-    const plan = PLAN_CATALOG[String(planId || '').trim().toLowerCase()] || null;
-
-    return res.status(200).json({
-      success: true,
-      orderId: razorpay_order_id.trim(),
-      paymentId: razorpay_payment_id.trim(),
-      planId: plan ? plan.id : null,
-      planName: plan ? plan.name : null,
-      amount: plan ? plan.amount : null,
-      currency: plan ? plan.currency : 'INR',
-      verifiedAt: new Date().toISOString(),
-    });
-  } catch (err) {
-    return next(err);
-  }
-});
-
-// Forward /api/ml/* requests to the Python FastAPI ML Service when hit directly via Express
-app.use('/api/ml', async (req, res) => {
-  try {
-    const targetPath = req.originalUrl.replace(/^\/api\/ml/, '') || '/health';
-    const targetUrl = `${ML_SERVICE_URL}${targetPath}`;
-    const headers = { 'Content-Type': 'application/json' };
-    const fetchOpts = { method: req.method, headers };
-    if (req.method !== 'GET' && req.method !== 'HEAD') {
-      fetchOpts.body = JSON.stringify(req.body || {});
-    }
-    const upstream = await fetch(targetUrl, fetchOpts);
-    const text = await upstream.text();
-    res.status(upstream.status).set('Content-Type', upstream.headers.get('content-type') || 'application/json').send(text);
-  } catch (err) {
-    res.status(503).json({
-      status: 'offline',
-      models_loaded: false,
-      error: `ML service unreachable at ${ML_SERVICE_URL}: ${err.message}`,
-    });
-  }
-});
-
-// JSON 404 handler for unknown API routes
-app.use('/api/*', (_req, res) => {
-  res.status(404).json({ error: 'API endpoint not found.' });
-});
-
-// Central error handling middleware
-app.use((err, _req, res, _next) => {
-  console.error('[GymScan Payment Server Error]:', err);
-  const statusCode = err.statusCode || 500;
-  const message =
-    err?.error?.description ||
-    err?.message ||
-    'Unexpected server error while processing payment.';
-  res.status(statusCode).json({
-    success: false,
-    error: message,
   });
-});
 
-app.listen(PORT, () => {
-  console.log(`GymScan Payment Server (Test Mode) listening on http://localhost:${PORT}`);
-});
+  app.post('/api/payment/verify', authMiddleware, paymentRateLimiter, async (req, res, next) => {
+    try {
+      const config = getRazorpayConfig();
+      if (!config.ok) {
+        return res.status(config.status).json({ success: false, error: config.error });
+      }
+
+      const { razorpay_order_id, razorpay_payment_id, razorpay_signature, planId } = req.body || {};
+
+      if (
+        typeof razorpay_order_id !== 'string' ||
+        !razorpay_order_id.trim() ||
+        typeof razorpay_payment_id !== 'string' ||
+        !razorpay_payment_id.trim() ||
+        typeof razorpay_signature !== 'string' ||
+        !razorpay_signature.trim()
+      ) {
+        return res.status(400).json({
+          success: false,
+          error: 'Missing required payment verification fields.',
+        });
+      }
+
+      const payload = `${razorpay_order_id.trim()}|${razorpay_payment_id.trim()}`;
+      const expectedSignature = crypto
+        .createHmac('sha256', config.keySecret)
+        .update(payload)
+        .digest('hex');
+
+      const expectedBuf = Buffer.from(expectedSignature, 'utf8');
+      const receivedBuf = Buffer.from(razorpay_signature.trim(), 'utf8');
+
+      const isValid =
+        expectedBuf.length === receivedBuf.length &&
+        crypto.timingSafeEqual(expectedBuf, receivedBuf);
+
+      if (!isValid) {
+        return res.status(400).json({
+          success: false,
+          error: 'Signature verification failed. Payment could not be verified.',
+        });
+      }
+
+      const plan = PLAN_CATALOG[String(planId || '').trim().toLowerCase()] || null;
+      if (plan) {
+        await activateUserPaidPlan(req.user.uid, req.user.email, {
+          plan,
+          orderId: razorpay_order_id.trim(),
+          paymentId: razorpay_payment_id.trim(),
+          verifiedAt: new Date().toISOString(),
+        });
+      }
+
+      return res.status(200).json({
+        success: true,
+        orderId: razorpay_order_id.trim(),
+        paymentId: razorpay_payment_id.trim(),
+        planId: plan ? plan.id : null,
+        planName: plan ? plan.name : null,
+        amount: plan ? plan.amount : null,
+        currency: plan ? plan.currency : 'INR',
+        verifiedAt: new Date().toISOString(),
+      });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  // ML Proxy: GET /api/ml/health stays public for system status indicator; all ML inference endpoints require verified auth
+  app.use(
+    '/api/ml',
+    (req, res, next) => {
+      const subPath = req.path || '/';
+      if (req.method === 'GET' && subPath === '/health') {
+        return next();
+      }
+      return authMiddleware(req, res, () => mlRateLimiter(req, res, next));
+    },
+    async (req, res) => {
+      try {
+        const targetPath = req.originalUrl.replace(/^\/api\/ml/, '') || '/health';
+        const targetUrl = `${ML_SERVICE_URL}${targetPath}`;
+        const headers = { 'Content-Type': 'application/json' };
+        const fetchOpts = { method: req.method, headers };
+        if (req.method !== 'GET' && req.method !== 'HEAD') {
+          fetchOpts.body = JSON.stringify(req.body || {});
+        }
+        const upstream = await fetch(targetUrl, fetchOpts);
+        const text = await upstream.text();
+        res
+          .status(upstream.status)
+          .set('Content-Type', upstream.headers.get('content-type') || 'application/json')
+          .send(text);
+      } catch (err) {
+        res.status(503).json({
+          status: 'offline',
+          models_loaded: false,
+          error: `ML service unreachable at ${ML_SERVICE_URL}: ${err.message}`,
+        });
+      }
+    }
+  );
+
+  app.use('/api/*', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
+  });
+
+  app.use((err, _req, res, _next) => {
+    console.error('[GymScan Server Error]:', err?.message || 'Unexpected error');
+    const statusCode = err.statusCode || 500;
+    const message =
+      err?.error?.description ||
+      err?.message ||
+      'Unexpected server error.';
+    res.status(statusCode).json({
+      success: false,
+      error: message,
+    });
+  });
+
+  return app;
+}
+
+async function logStartupDiagnostics() {
+  const geminiLive = await validateGeminiAtStartup();
+  const adminStatus = initFirebaseAdmin();
+  const devSkip = isDevSkipAuthEnabled();
+  const mlUrl = (process.env.ML_SERVICE_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
+
+  let mlStatusText = `OFFLINE (unreachable at ${mlUrl})`;
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2500);
+    const res = await fetch(`${mlUrl}/health`, { signal: controller.signal });
+    clearTimeout(timer);
+    if (res.ok) {
+      const data = await res.json().catch(() => ({}));
+      mlStatusText = `ONLINE (${mlUrl}, models_loaded=${Boolean(data?.models_loaded)})`;
+    } else {
+      mlStatusText = `DEGRADED (HTTP ${res.status} at ${mlUrl})`;
+    }
+  } catch (err) {
+    mlStatusText = `OFFLINE (${err?.message || 'connection refused'} at ${mlUrl})`;
+  }
+
+  console.log('--- GymScan Server Startup Diagnostics ---');
+  console.log(
+    `[Startup] Gemini Vision   : ${
+      geminiLive.liveReady
+        ? `READY (${geminiLive.detail})`
+        : `${geminiLive.status.toUpperCase()} (${geminiLive.detail})`
+    }`
+  );
+  console.log(
+    `[Startup] Firebase Admin  : ${
+      adminStatus.configured
+        ? 'READY (token verification active)'
+        : devSkip
+        ? 'DEV_SKIP_AUTH=true (LOCAL DEV BYPASS — NEVER USE IN PRODUCTION)'
+        : 'UNCONFIGURED (protected routes return 503 auth_not_configured)'
+    }`
+  );
+  console.log(`[Startup] ML Service      : ${mlStatusText}`);
+  console.log('------------------------------------------');
+}
+
+const isDirectRun =
+  process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+
+if (isDirectRun) {
+  const PORT = Number(process.env.PORT) || 5000;
+  const app = createApp();
+  app.listen(PORT, () => {
+    console.log(`GymScan Auth, Scan & Payment Server listening on http://localhost:${PORT}`);
+    logStartupDiagnostics().catch(() => {});
+  });
+}

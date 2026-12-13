@@ -69,7 +69,8 @@ export function computeTargetDimensions(width, height) {
     w = Math.round(w * scale);
     h = Math.round(h * scale);
   } else if (w < TARGET_MIN_WIDTH) {
-    const scale = Math.min(2.6, TARGET_MIN_WIDTH / Math.max(1, w), MAX_IMAGE_SIDE / Math.max(1, maxSide));
+    const maxScale = w < 420 ? 6.0 : w < 700 ? 4.0 : 2.6;
+    const scale = Math.min(maxScale, TARGET_MIN_WIDTH / Math.max(1, w), MAX_IMAGE_SIDE / Math.max(1, maxSide));
     if (scale > 1.05) {
       w = Math.round(w * scale);
       h = Math.round(h * scale);
@@ -455,34 +456,76 @@ export function buildPreprocessedVariantsFromRGBA(rawRGBA, srcWidth, srcHeight) 
     gray = rotateGrayscale(gray, width, height, skewAngle);
   }
 
-  const denoised = medianDenoise3x3(gray, width, height);
+  // Avoid 3x3 median blur on small source images (< 700px) so thin label fonts stay crisp
+  const isSmallSource = srcWidth < 700 || srcHeight < 700;
+  const denoised = isSmallSource ? gray : medianDenoise3x3(gray, width, height);
   const highContrast = boostContrastAndSharpen(denoised, width, height);
   const thresholded = applySauvolaThreshold(highContrast, width, height);
+
+  // Check overall AND center-crop luminance so dark jars on white backgrounds still trigger inverted contrast
+  let sumLum = 0;
+  let centerSum = 0;
+  let centerCount = 0;
+  const cx0 = Math.floor(width * 0.2);
+  const cx1 = Math.floor(width * 0.8);
+  const cy0 = Math.floor(height * 0.15);
+  const cy1 = Math.floor(height * 0.85);
+
+  for (let y = 0; y < height; y += 2) {
+    const row = y * width;
+    const inCy = y >= cy0 && y <= cy1;
+    for (let x = 0; x < width; x += 2) {
+      const v = denoised[row + x];
+      sumLum += v;
+      if (inCy && x >= cx0 && x <= cx1) {
+        centerSum += v;
+        centerCount++;
+      }
+    }
+  }
+  const totalSampled = Math.max(1, Math.ceil(height / 2) * Math.ceil(width / 2));
+  const meanLum = sumLum / totalSampled;
+  const centerMeanLum = centerSum / Math.max(1, centerCount);
+
+  const variants = [
+    {
+      id: 'grayscale',
+      label: 'Deskewed Grayscale',
+      psm: '6',
+      rgba: grayscaleToRGBA(denoised, width, height),
+    },
+    {
+      id: 'high_contrast',
+      label: 'CLAHE Contrast + Sharpened',
+      psm: '6',
+      rgba: grayscaleToRGBA(highContrast, width, height),
+    },
+    {
+      id: 'thresholded',
+      label: 'Sauvola Adaptive Threshold',
+      psm: '4',
+      rgba: grayscaleToRGBA(thresholded, width, height),
+    },
+  ];
+
+  if (meanLum < 155 || centerMeanLum < 142) {
+    const inverted = new Uint8Array(highContrast.length);
+    for (let i = 0; i < highContrast.length; i++) {
+      inverted[i] = 255 - highContrast[i];
+    }
+    variants.push({
+      id: 'inverted_contrast',
+      label: 'Dark-Label Inverted Contrast',
+      psm: '6',
+      rgba: grayscaleToRGBA(inverted, width, height),
+    });
+  }
 
   return {
     width,
     height,
     skewAngle,
-    variants: [
-      {
-        id: 'grayscale',
-        label: 'Deskewed Grayscale',
-        psm: '6',
-        rgba: grayscaleToRGBA(denoised, width, height),
-      },
-      {
-        id: 'high_contrast',
-        label: 'CLAHE Contrast + Sharpened',
-        psm: '6',
-        rgba: grayscaleToRGBA(highContrast, width, height),
-      },
-      {
-        id: 'thresholded',
-        label: 'Sauvola Adaptive Threshold',
-        psm: '4',
-        rgba: grayscaleToRGBA(thresholded, width, height),
-      },
-    ],
+    variants,
   };
 }
 
@@ -551,28 +594,56 @@ export function computeBlurAndBrightness(rgba, width, height) {
 }
 
 /**
- * Loads an image source with automatic EXIF orientation correction using
- * createImageBitmap({ imageOrientation: 'from-image' }) when supported.
+ * Loads an image source (Blob, File, Canvas, DataURL, or URL) with automatic EXIF orientation
+ * correction using createImageBitmap({ imageOrientation: 'from-image' }) when supported.
  */
-async function loadOrientedDrawable(imageSource) {
-  if (typeof createImageBitmap === 'function' && typeof fetch === 'function') {
+export async function loadOrientedDrawable(imageSource) {
+  if (typeof HTMLCanvasElement !== 'undefined' && imageSource instanceof HTMLCanvasElement) {
+    return { drawable: imageSource, width: imageSource.width, height: imageSource.height, cleanup: () => {} };
+  }
+  if (typeof createImageBitmap === 'function') {
     try {
-      const resp = await fetch(imageSource);
-      const blob = await resp.blob();
-      const bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' });
-      return { drawable: bitmap, width: bitmap.width, height: bitmap.height, cleanup: () => bitmap.close?.() };
+      let blob = null;
+      if (typeof Blob !== 'undefined' && imageSource instanceof Blob) {
+        blob = imageSource;
+      } else if (typeof fetch === 'function' && typeof imageSource === 'string') {
+        const resp = await fetch(imageSource);
+        blob = await resp.blob();
+      }
+      if (blob) {
+        const bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+        return { drawable: bitmap, width: bitmap.width, height: bitmap.height, cleanup: () => bitmap.close?.() };
+      }
     } catch (_) {
       // Fallback to HTMLImageElement below
     }
   }
-  const img = await new Promise((resolve, reject) => {
-    const el = new Image();
-    el.crossOrigin = 'anonymous';
-    el.onload = () => resolve(el);
-    el.onerror = () => reject(new Error('Failed to load image for preprocessing'));
-    el.src = imageSource;
-  });
-  return { drawable: img, width: img.naturalWidth || img.width, height: img.naturalHeight || img.height, cleanup: () => {} };
+  let objUrl = null;
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image();
+      el.crossOrigin = 'anonymous';
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Failed to load image for preprocessing'));
+      if (typeof Blob !== 'undefined' && imageSource instanceof Blob) {
+        objUrl = URL.createObjectURL(imageSource);
+        el.src = objUrl;
+      } else {
+        el.src = imageSource;
+      }
+    });
+    return {
+      drawable: img,
+      width: img.naturalWidth || img.width,
+      height: img.naturalHeight || img.height,
+      cleanup: () => {
+        if (objUrl) URL.revokeObjectURL(objUrl);
+      },
+    };
+  } catch (err) {
+    if (objUrl) URL.revokeObjectURL(objUrl);
+    throw err;
+  }
 }
 
 /**

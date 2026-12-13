@@ -3,6 +3,8 @@
  * All orders and HMAC signature verification go through /api/payment/*.
  */
 
+import { authFetch } from '../lib/apiClient';
+
 const RAZORPAY_SCRIPT_URL = 'https://checkout.razorpay.com/v1/checkout.js';
 
 /**
@@ -36,12 +38,12 @@ export function loadRazorpayScript() {
  * Calls the Express backend to create a Razorpay order using server-authoritative pricing.
  */
 export async function createRazorpayOrder({ planId, userEmail }) {
-  const response = await fetch('/api/payment/create-order', {
+  const response = await authFetch('/api/payment/create-order', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       planId,
-      userEmail: userEmail || 'guest@gymscan.app',
+      userEmail: userEmail || '',
     }),
   });
 
@@ -68,7 +70,7 @@ export async function verifyRazorpayPayment({
   razorpay_signature,
   planId,
 }) {
-  const response = await fetch('/api/payment/verify', {
+  const response = await authFetch('/api/payment/verify', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({

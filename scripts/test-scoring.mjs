@@ -4,7 +4,8 @@ import { spawn } from 'node:child_process';
 import {
   analyzeSupplementIngredients,
   analyzeTextWithMLFallback,
-} from '../src/utils/analyzer.js';
+  getScoredSupplementCatalog,
+} from '../src/scan/analyzer.js';
 
 const SAMPLES_DIR = path.resolve('tests/label-samples');
 const ML_DIR = path.resolve('ml-service');
@@ -134,11 +135,41 @@ async function main() {
     const blockedOk =
       gibberish.scoreBlocked === true &&
       gibberish.purityScore === null &&
-      gibberish.verdict === 'Not enough readable data - retake photo';
+      gibberish.verdict === 'Not enough data';
     console.log(
       `Low-Confidence / Gibberish Gate Check: scoreBlocked=${gibberish.scoreBlocked}, score=${gibberish.purityScore}, verdict="${gibberish.verdict}" -> ${blockedOk ? 'PASS' : 'FAIL'}`
     );
     if (!blockedOk) failures++;
+
+    // Phase 3 Parity Check: Scanner, Compare, and GymGuard use identical single engine (src/scan/analyzer.js)
+    const catalog = getScoredSupplementCatalog();
+    const refCatalogItem =
+      catalog.find((c) => (c.ingredientsList?.length || 0) >= 3 && typeof c.purityScore === 'number') ||
+      catalog[1];
+    const scannerSyncCopy = analyzeSupplementIngredients(
+      refCatalogItem.ingredientsText,
+      refCatalogItem.name,
+      refCatalogItem.brand,
+      'A',
+      {
+        category: refCatalogItem.category,
+        proteinG: parseFloat(refCatalogItem.claimedProtein),
+        sugarG: parseFloat(refCatalogItem.sugar),
+        servingSizeG: parseFloat(refCatalogItem.servingSize),
+        calories: parseFloat(refCatalogItem.calories),
+        carbsG: parseFloat(refCatalogItem.carbs),
+        fatG: parseFloat(refCatalogItem.fat),
+      },
+      null
+    );
+    const parityOk =
+      typeof refCatalogItem.purityScore === 'number' &&
+      scannerSyncCopy.purityScore === refCatalogItem.purityScore &&
+      scannerSyncCopy.verdict === refCatalogItem.verdict;
+    console.log(
+      `Single-Engine Parity Check (Scanner vs Compare vs GymGuard for "${refCatalogItem.name}"): ${scannerSyncCopy.purityScore} === ${refCatalogItem.purityScore} -> ${parityOk ? 'PASS' : 'FAIL'}`
+    );
+    if (!parityOk) failures++;
 
     console.log('========================================================================================');
     if (failures > 0) {

@@ -1,39 +1,70 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
+import { useI18n } from '../context/I18nContext';
+import { LanguageSwitcher } from './ui/Primitives';
 
-export default function Footer({ onOpenPitch, onOpenPricing, onOpenScanner, onOpenDatabase, onOpenEducation }) {
+export default function Footer() {
+  const { t } = useI18n();
+
   return (
-    <footer className="py-12 border-t border-rose-500/15 glass-island text-center text-slate-500 dark:text-rose-200/60 text-xs font-medium">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
-        
-        {/* Brand with Official GymScan Logo */}
-        <div className="flex items-center justify-center gap-2.5">
-          <div className="w-8 h-8 rounded-full bg-white p-[1px] shadow-[0_0_15px_rgba(225,29,72,0.3)] overflow-hidden flex items-center justify-center border border-rose-500/30">
-            <img src="/logo.png" alt="GymScan Logo" className="w-full h-full object-contain" />
+    <footer className="border-t border-zinc-900/10 dark:border-white/10 bg-zinc-50/80 dark:bg-zinc-950/80 mt-20">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 space-y-10">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-8">
+          <div className="lg:col-span-2 space-y-4">
+            <Link to="/" className="inline-flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-xl bg-zinc-950 border border-limebolt-400/40 overflow-hidden p-1">
+                <img src="/logo.png" alt="GymScan" className="w-full h-full object-contain" />
+              </div>
+              <span className="font-display font-bold text-lg text-zinc-950 dark:text-white">
+                Gym<span className="text-limebolt-600 dark:text-limebolt-400">Scan</span>
+              </span>
+            </Link>
+            <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 max-w-sm leading-relaxed">
+              {t.footer.blurb}
+            </p>
+            <LanguageSwitcher />
           </div>
-          <span className="text-base font-black font-syne tracking-tight text-maroon-950 dark:text-white">
-            GYM<span className="text-rose-500">SCAN</span>
-          </span>
+
+          <div className="space-y-3">
+            <h4 className="text-xs font-mono font-semibold uppercase tracking-wider text-zinc-950 dark:text-white">
+              {t.footer.productCol}
+            </h4>
+            <ul className="space-y-2 text-xs text-zinc-600 dark:text-zinc-400">
+              <li><Link to="/scan" className="hover:text-limebolt-600 dark:hover:text-limebolt-400">{t.nav.scanner}</Link></li>
+              <li><Link to="/guardian" className="hover:text-limebolt-600 dark:hover:text-limebolt-400">{t.nav.guardian}</Link></li>
+              <li><Link to="/compare" className="hover:text-limebolt-600 dark:hover:text-limebolt-400">{t.nav.compare}</Link></li>
+              <li><Link to="/pricing" className="hover:text-limebolt-600 dark:hover:text-limebolt-400">{t.nav.pricing}</Link></li>
+            </ul>
+          </div>
+
+          <div className="space-y-3">
+            <h4 className="text-xs font-mono font-semibold uppercase tracking-wider text-zinc-950 dark:text-white">
+              {t.footer.companyCol}
+            </h4>
+            <ul className="space-y-2 text-xs text-zinc-600 dark:text-zinc-400">
+              <li><Link to="/saved" className="hover:text-limebolt-600 dark:hover:text-limebolt-400">{t.nav.saved}</Link></li>
+              <li><Link to="/history" className="hover:text-limebolt-600 dark:hover:text-limebolt-400">{t.nav.history}</Link></li>
+              <li><Link to="/about" className="hover:text-limebolt-600 dark:hover:text-limebolt-400">{t.nav.about}</Link></li>
+              <li><Link to="/auth" className="hover:text-limebolt-600 dark:hover:text-limebolt-400">{t.nav.signIn}</Link></li>
+            </ul>
+          </div>
+
+          <div className="space-y-3">
+            <h4 className="text-xs font-mono font-semibold uppercase tracking-wider text-zinc-950 dark:text-white">
+              {t.footer.legalCol}
+            </h4>
+            <ul className="space-y-2 text-xs text-zinc-600 dark:text-zinc-400">
+              <li><Link to="/terms" className="hover:text-limebolt-600 dark:hover:text-limebolt-400">Terms of Service</Link></li>
+              <li><Link to="/privacy" className="hover:text-limebolt-600 dark:hover:text-limebolt-400">Privacy Policy</Link></li>
+              <li><Link to="/about" className="hover:text-limebolt-600 dark:hover:text-limebolt-400">WADA Compliance Notice</Link></li>
+            </ul>
+          </div>
         </div>
 
-        {/* Links */}
-        <div className="flex flex-wrap justify-center gap-6 text-slate-600 dark:text-rose-200/80">
-          <button onClick={onOpenScanner} className="hover:text-rose-500 transition-colors cursor-pointer">Live Scanner</button>
-          <button onClick={onOpenDatabase} className="hover:text-rose-500 transition-colors cursor-pointer">Supplement Database</button>
-          <button onClick={onOpenEducation} className="hover:text-rose-500 transition-colors cursor-pointer">Safety & Label Guide</button>
-          <button onClick={onOpenPricing} className="hover:text-rose-500 transition-colors cursor-pointer">Pricing</button>
-          <button onClick={onOpenPitch} className="hover:text-rose-500 transition-colors cursor-pointer">Pitch Deck</button>
+        <div className="pt-6 border-t border-zinc-900/10 dark:border-white/10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-[11px] text-zinc-500 dark:text-zinc-400">
+          <p className="max-w-2xl">{t.footer.disclaimer}</p>
+          <p className="font-mono shrink-0">{t.footer.copyright}</p>
         </div>
-
-        {/* Disclaimer */}
-        <p className="max-w-2xl mx-auto text-[11px] text-slate-500 dark:text-rose-300/50 leading-relaxed">
-          Disclaimer: GymScan AI provides educational insights into ingredient labeling, third-party laboratory public records, and WADA guidelines. It does not replace medical advice from certified physicians or sports dietitians.
-        </p>
-
-        {/* Copyright */}
-        <p className="text-slate-500 dark:text-rose-300/50 text-xs">
-          © 2026 GymScan Technologies. SCAN • TRACK • TRANSFORM. Built to protect your gains.
-        </p>
-
       </div>
     </footer>
   );

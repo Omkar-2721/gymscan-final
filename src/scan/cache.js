@@ -3,7 +3,8 @@
  * so repeat scans return instantaneously without wasting API/OCR quota.
  */
 
-const CACHE_STORAGE_KEY = 'gymscan_scan_cache_v2';
+const CACHE_VERSION = 'v5';
+const CACHE_STORAGE_KEY = 'gymscan_scan_cache_v5';
 const MAX_CACHE_ENTRIES = 25;
 
 /**
@@ -14,13 +15,14 @@ export async function computeScanHash(inputs) {
   if (inputs && typeof inputs === 'object' && !Array.isArray(inputs)) {
     const imgs = Array.isArray(inputs.blobsOrStrings) ? inputs.blobsOrStrings : [];
     parts = [
+      CACHE_VERSION,
       ...imgs.map((s) => `${String(s || '').slice(0, 64)}:${String(s || '').length}:${String(s || '').slice(-64)}`),
       inputs.cropRect ? JSON.stringify(inputs.cropRect) : '',
       inputs.barcode || '',
       inputs.manualText || '',
     ];
   } else {
-    parts = (Array.isArray(inputs) ? inputs : [inputs]).map((s) => String(s || ''));
+    parts = [CACHE_VERSION, ...(Array.isArray(inputs) ? inputs : [inputs]).map((s) => String(s || ''))];
   }
 
   const joined = parts.filter(Boolean).join('|::|');

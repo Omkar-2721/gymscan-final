@@ -1,0 +1,643 @@
+[
+  {
+    "id": "demo-01-ironpeak-isolate",
+    "name": "Micro-Pure Clear Whey Isolate",
+    "brand": "IronPeak",
+    "category": "Whey Isolate",
+    "flavor": "Unflavored",
+    "servingSize": "30g",
+    "price": 2699,
+    "frontClaims": ["100% Whey Isolate", "27g Protein", "Zero Added Sugar"],
+    "ingredients": [
+      "Cross-Flow Microfiltered Whey Protein Isolate",
+      "Sunflower Lecithin",
+      "Bromelain",
+      "Papain"
+    ],
+    "proprietaryBlends": [],
+    "nutritionPerServing": {
+      "calories": 114,
+      "protein_g": 27,
+      "carbs_g": 0.8,
+      "sugar_g": 0.4,
+      "fat_g": 0.4,
+      "caffeine_mg": null
+    },
+    "allergens": ["Milk"],
+    "expectedScoreRange": [80, 96]
+  },
+  {
+    "id": "demo-02-northforge-hydro-whey",
+    "name": "Hydro-Zero Raw Whey Isolate",
+    "brand": "NorthForge",
+    "category": "Whey Isolate",
+    "flavor": "Dark Cocoa Bean",
+    "servingSize": "31g",
+    "price": 2899,
+    "frontClaims": ["100% Whey Isolate", "26g Protein"],
+    "ingredients": [
+      "Hydrolyzed Whey Protein Isolate",
+      "Organic Cocoa Powder",
+      "Sunflower Lecithin",
+      "Stevia Leaf Extract",
+      "Monk Fruit Extract",
+      "Lactase"
+    ],
+    "proprietaryBlends": [],
+    "nutritionPerServing": {
+      "calories": 118,
+      "protein_g": 26,
+      "carbs_g": 1.8,
+      "sugar_g": 0.8,
+      "fat_g": 0.5,
+      "caffeine_mg": null
+    },
+    "allergens": ["Milk"],
+    "expectedScoreRange": [78, 96]
+  },
+  {
+    "id": "demo-03-vitacore-whey-concentrate",
+    "name": "Pasture-Pure Whey Concentrate",
+    "brand": "VitaCore",
+    "category": "Whey Blend",
+    "flavor": "Classic Vanilla",
+    "servingSize": "33g",
+    "price": 1999,
+    "frontClaims": ["24g Protein"],
+    "ingredients": [
+      "Whey Protein Concentrate",
+      "Natural Vanilla Flavor",
+      "Sunflower Lecithin",
+      "Xanthan Gum",
+      "Stevia Leaf Extract",
+      "Sea Salt"
+    ],
+    "proprietaryBlends": [],
+    "nutritionPerServing": {
+      "calories": 132,
+      "protein_g": 24,
+      "carbs_g": 3.2,
+      "sugar_g": 1.8,
+      "fat_g": 2.1,
+      "caffeine_mg": null
+    },
+    "allergens": ["Milk"],
+    "expectedScoreRange": [70, 92]
+  },
+  {
+    "id": "demo-04-atlaspure-casein",
+    "name": "Night-Release Micellar Casein",
+    "brand": "AtlasPure",
+    "category": "Casein Protein",
+    "flavor": "Roasted Espresso Cocoa",
+    "servingSize": "34g",
+    "price": 2549,
+    "frontClaims": ["24g Protein"],
+    "ingredients": [
+      "Micellar Casein",
+      "Organic Cocoa Powder",
+      "Sunflower Lecithin",
+      "Guar Gum",
+      "Monk Fruit Extract",
+      "Sea Salt"
+    ],
+    "proprietaryBlends": [],
+    "nutritionPerServing": {
+      "calories": 128,
+      "protein_g": 24,
+      "carbs_g": 3.0,
+      "sugar_g": 1.2,
+      "fat_g": 1.4,
+      "caffeine_mg": null
+    },
+    "allergens": ["Milk"],
+    "expectedScoreRange": [72, 92]
+  },
+  {
+    "id": "demo-05-timberleaf-vegan-protein",
+    "name": "Botanical Pea & Rice Complete Protein",
+    "brand": "TimberLeaf",
+    "category": "Plant Protein",
+    "flavor": "Cacao Cinnamon",
+    "servingSize": "34g",
+    "price": 2199,
+    "frontClaims": ["Plant-Based", "24g Protein", "Dairy Free"],
+    "ingredients": [
+      "Pea Protein Isolate",
+      "Brown Rice Protein",
+      "Organic Cocoa Powder",
+      "Cinnamon",
+      "Stevia Leaf Extract",
+      "Papain"
+    ],
+    "proprietaryBlends": [],
+    "nutritionPerServing": {
+      "calories": 130,
+      "protein_g": 24,
+      "carbs_g": 3.5,
+      "sugar_g": 0.9,
+      "fat_g": 1.8,
+      "caffeine_mg": null
+    },
+    "allergens": [],
+    "expectedScoreRange": [74, 95]
+  },
+  {
+    "id": "demo-06-crestraw-oat-gainer",
+    "name": "Whole-Oat Clean Bulk Gainer",
+    "brand": "CrestRaw",
+    "category": "Mass Gainer",
+    "flavor": "Malted Chocolate",
+    "servingSize": "100g",
+    "price": 2399,
+    "frontClaims": ["28g Protein", "Complex Carbs"],
+    "ingredients": [
+      "Rolled Oats",
+      "Whey Protein Concentrate",
+      "Whey Protein Isolate",
+      "MCT Oil Powder",
+      "Cocoa Powder",
+      "Sunflower Lecithin",
+      "Sucralose"
+    ],
+    "proprietaryBlends": [],
+    "nutritionPerServing": {
+      "calories": 388,
+      "protein_g": 28,
+      "carbs_g": 54,
+      "sugar_g": 4.0,
+      "fat_g": 6.5,
+      "caffeine_mg": null
+    },
+    "allergens": ["Milk", "Gluten"],
+    "expectedScoreRange": [52, 78]
+  },
+  {
+    "id": "demo-07-megatorque-sugary-gainer",
+    "name": "Hyper-Bulk 1200 Surge Gainer",
+    "brand": "MegaTorque",
+    "category": "Mass Gainer",
+    "flavor": "Strawberry Cream",
+    "servingSize": "120g",
+    "price": 1749,
+    "frontClaims": ["High Calorie Bulk"],
+    "ingredients": [
+      "Maltodextrin",
+      "Dextrose",
+      "Corn Syrup Solids",
+      "Whey Protein Concentrate",
+      "Non-Dairy Creamer",
+      "Artificial Flavor",
+      "Sucralose",
+      "Red 40",
+      "E171"
+    ],
+    "proprietaryBlends": [],
+    "nutritionPerServing": {
+      "calories": 470,
+      "protein_g": 16,
+      "carbs_g": 92,
+      "sugar_g": 28,
+      "fat_g": 4.0,
+      "caffeine_mg": null
+    },
+    "allergens": ["Milk"],
+    "expectedScoreRange": [10, 45]
+  },
+  {
+    "id": "demo-08-voltedge-spiked-whey-1",
+    "name": "Anabolic-500 Nitro Whey Matrix",
+    "brand": "VoltEdge",
+    "category": "Whey Blend",
+    "flavor": "Rich Chocolate Fudge",
+    "servingSize": "36g",
+    "price": 1599,
+    "frontClaims": ["26g Protein", "Nitrogen Charged"],
+    "ingredients": [
+      "Whey Protein Concentrate",
+      "Glycine",
+      "Taurine",
+      "L-Alanine",
+      "Creatine Monohydrate",
+      "Maltodextrin",
+      "Sucralose",
+      "Red 40"
+    ],
+    "proprietaryBlends": [
+      {
+        "name": "Proprietary Amino Spiking Recovery Complex",
+        "totalAmount": null,
+        "components": ["Glycine", "Taurine", "L-Alanine"]
+      }
+    ],
+    "nutritionPerServing": {
+      "calories": 144,
+      "protein_g": 26,
+      "carbs_g": 7.0,
+      "sugar_g": 4.2,
+      "fat_g": 2.0,
+      "caffeine_mg": null
+    },
+    "allergens": ["Milk"],
+    "expectedScoreRange": [5, 45]
+  },
+  {
+    "id": "demo-09-hardline-spiked-whey-2",
+    "name": "MassCore Triple Protein Spike Blend",
+    "brand": "Hardline",
+    "category": "Whey Blend",
+    "flavor": "Cookies and Cream",
+    "servingSize": "38g",
+    "price": 1499,
+    "frontClaims": ["25g Protein", "Rapid Amino Delivery"],
+    "ingredients": [
+      "Whey Protein Concentrate",
+      "Soy Protein Isolate",
+      "Glycine",
+      "L-Alanine",
+      "Taurine",
+      "Xanthan Gum",
+      "Acesulfame Potassium",
+      "Carboxymethyl Cellulose"
+    ],
+    "proprietaryBlends": [
+      {
+        "name": "Anabolic Nitrogen Volumetric Blend",
+        "totalAmount": "4500mg",
+        "components": ["Glycine", "L-Alanine", "Taurine"]
+      }
+    ],
+    "nutritionPerServing": {
+      "calories": 148,
+      "protein_g": 25,
+      "carbs_g": 6.5,
+      "sugar_g": 3.5,
+      "fat_g": 2.4,
+      "caffeine_mg": null
+    },
+    "allergens": ["Milk", "Soy"],
+    "expectedScoreRange": [5, 45]
+  },
+  {
+    "id": "demo-10-peakpulse-creatine",
+    "name": "Micronized Creatine Drive+",
+    "brand": "PeakPulse",
+    "category": "Creatine",
+    "flavor": "Unflavored",
+    "servingSize": "5g",
+    "price": 799,
+    "frontClaims": ["Clinically Dosed", "Zero Fillers"],
+    "ingredients": [
+      "Creatine Monohydrate",
+      "Potassium Chloride",
+      "Himalayan Pink Salt"
+    ],
+    "proprietaryBlends": [],
+    "nutritionPerServing": {
+      "calories": 0,
+      "protein_g": 0,
+      "carbs_g": 0,
+      "sugar_g": 0,
+      "fat_g": 0,
+      "caffeine_mg": null
+    },
+    "allergens": [],
+    "expectedScoreRange": [75, 96]
+  },
+  {
+    "id": "demo-11-zenithfuel-eaa",
+    "name": "Essential-9 Clean Hydration EAA",
+    "brand": "ZenithFuel",
+    "category": "BCAA / Intra-Workout",
+    "flavor": "Citrus Yuzu",
+    "servingSize": "12g",
+    "price": 1649,
+    "frontClaims": ["All 9 Essential Aminos", "No Artificial Dyes"],
+    "ingredients": [
+      "L-Leucine",
+      "L-Isoleucine",
+      "L-Valine",
+      "L-Lysine",
+      "L-Threonine",
+      "L-Phenylalanine",
+      "L-Methionine",
+      "L-Histidine",
+      "L-Tryptophan",
+      "Coconut Water Powder",
+      "Stevia Leaf Extract"
+    ],
+    "proprietaryBlends": [],
+    "nutritionPerServing": {
+      "calories": 10,
+      "protein_g": 0,
+      "carbs_g": 1.5,
+      "sugar_g": 0,
+      "fat_g": 0,
+      "caffeine_mg": null
+    },
+    "allergens": [],
+    "expectedScoreRange": [72, 96]
+  },
+  {
+    "id": "demo-12-voltedge-neon-bcaa",
+    "name": "Neon Surge Electric BCAA 2:1:1",
+    "brand": "VoltEdge",
+    "category": "BCAA / Intra-Workout",
+    "flavor": "Blue Glacier Pop",
+    "servingSize": "11g",
+    "price": 1249,
+    "frontClaims": ["Zero Sugar Hydration"],
+    "ingredients": [
+      "L-Leucine",
+      "L-Isoleucine",
+      "L-Valine",
+      "Citric Acid",
+      "Maltodextrin",
+      "Sucralose",
+      "Acesulfame Potassium",
+      "Blue 1",
+      "Yellow 5",
+      "Silicon Dioxide"
+    ],
+    "proprietaryBlends": [],
+    "nutritionPerServing": {
+      "calories": 15,
+      "protein_g": 0,
+      "carbs_g": 3.0,
+      "sugar_g": 0.2,
+      "fat_g": 0,
+      "caffeine_mg": null
+    },
+    "allergens": [],
+    "expectedScoreRange": [30, 62]
+  },
+  {
+    "id": "demo-13-northforge-clean-pre",
+    "name": "Transparent Focus & Pump Pre",
+    "brand": "NorthForge",
+    "category": "Pre-Workout",
+    "flavor": "Blood Orange",
+    "servingSize": "14g",
+    "price": 1899,
+    "frontClaims": ["Clinically Dosed", "No Artificial Dyes"],
+    "ingredients": [
+      "L-Citrulline",
+      "Beta-Alanine",
+      "Betaine Anhydrous",
+      "L-Tyrosine",
+      "Caffeine Anhydrous",
+      "Citric Acid",
+      "Stevia Leaf Extract",
+      "Natural Orange Flavor"
+    ],
+    "proprietaryBlends": [],
+    "nutritionPerServing": {
+      "calories": 5,
+      "protein_g": 0,
+      "carbs_g": 1.0,
+      "sugar_g": 0,
+      "fat_g": 0,
+      "caffeine_mg": 180
+    },
+    "allergens": [],
+    "expectedScoreRange": [66, 92]
+  },
+  {
+    "id": "demo-14-hardline-stacked-pre",
+    "name": "Overload Chaos Pre-Workout Blend",
+    "brand": "Hardline",
+    "category": "Pre-Workout",
+    "flavor": "Sour Watermelon",
+    "servingSize": "12g",
+    "price": 1699,
+    "frontClaims": ["Clinically Dosed", "Extreme Energy"],
+    "ingredients": [
+      "L-Citrulline",
+      "Beta-Alanine",
+      "Caffeine Anhydrous",
+      "Synephrine",
+      "Yohimbine",
+      "Taurine",
+      "Artificial Flavor",
+      "Sucralose",
+      "Acesulfame Potassium",
+      "Red 40"
+    ],
+    "proprietaryBlends": [
+      {
+        "name": "Overload Neuro-Stimulant Prop Matrix",
+        "totalAmount": null,
+        "components": ["Caffeine Anhydrous", "Synephrine", "Yohimbine", "Taurine"]
+      }
+    ],
+    "nutritionPerServing": {
+      "calories": 10,
+      "protein_g": 0,
+      "carbs_g": 2.0,
+      "sugar_g": 0,
+      "fat_g": 0,
+      "caffeine_mg": 380
+    },
+    "allergens": [],
+    "expectedScoreRange": [0, 38]
+  },
+  {
+    "id": "demo-15-apexforge-fat-burner",
+    "name": "Meltdown Thermo-Shred Complex",
+    "brand": "ApexForge",
+    "category": "Fat Burner",
+    "flavor": "Unflavored Capsules",
+    "servingSize": "3g",
+    "price": 1449,
+    "frontClaims": ["Extreme Thermogenic"],
+    "ingredients": [
+      "Green Tea Extract",
+      "Caffeine Anhydrous",
+      "Synephrine",
+      "Yohimbine",
+      "Capsicum Extract",
+      "Dandelion Root Extract",
+      "Black Pepper Extract",
+      "Magnesium Stearate"
+    ],
+    "proprietaryBlends": [
+      {
+        "name": "Thermo-Incinerator Blend",
+        "totalAmount": null,
+        "components": ["Caffeine Anhydrous", "Synephrine", "Yohimbine", "Capsicum Extract"]
+      }
+    ],
+    "nutritionPerServing": {
+      "calories": 0,
+      "protein_g": 0,
+      "carbs_g": 0,
+      "sugar_g": 0,
+      "fat_g": 0,
+      "caffeine_mg": 320
+    },
+    "allergens": [],
+    "expectedScoreRange": [12, 45]
+  },
+  {
+    "id": "demo-16-hardline-dmaa-banned",
+    "name": "Psychosis-X Black Label Ignition",
+    "brand": "Hardline",
+    "category": "Pre-Workout",
+    "flavor": "Fruit Punch",
+    "servingSize": "10g",
+    "price": 2199,
+    "frontClaims": ["Max Intensity"],
+    "ingredients": [
+      "L-Citrulline",
+      "Beta-Alanine",
+      "Caffeine Anhydrous",
+      "1,3-Dimethylamylamine (DMAA)",
+      "DMHA",
+      "Blue 1",
+      "Acesulfame Potassium"
+    ],
+    "proprietaryBlends": [
+      {
+        "name": "Black Label Stim Matrix",
+        "totalAmount": null,
+        "components": ["Caffeine Anhydrous", "1,3-Dimethylamylamine (DMAA)", "DMHA"]
+      }
+    ],
+    "nutritionPerServing": {
+      "calories": 5,
+      "protein_g": 0,
+      "carbs_g": 1.0,
+      "sugar_g": 0,
+      "fat_g": 0,
+      "caffeine_mg": 350
+    },
+    "allergens": [],
+    "expectedScoreRange": [0, 20]
+  },
+  {
+    "id": "demo-17-apexforge-sarm-disguised",
+    "name": "Myo-Rebuild Hardcore Testo Catalyst",
+    "brand": "ApexForge",
+    "category": "Fat Burner",
+    "flavor": "Capsules",
+    "servingSize": "2g",
+    "price": 2999,
+    "frontClaims": ["Pro Anabolic Formula"],
+    "ingredients": [
+      "Tribulus Terrestris",
+      "Enobosarm",
+      "Endurobol",
+      "Black Pepper Extract",
+      "Magnesium Stearate"
+    ],
+    "proprietaryBlends": [
+      {
+        "name": "Research Myo-Anabolic Blend",
+        "totalAmount": null,
+        "components": ["Enobosarm", "Endurobol"]
+      }
+    ],
+    "nutritionPerServing": {
+      "calories": 0,
+      "protein_g": 0,
+      "carbs_g": 0,
+      "sugar_g": 0,
+      "fat_g": 0,
+      "caffeine_mg": null
+    },
+    "allergens": [],
+    "expectedScoreRange": [0, 20]
+  },
+  {
+    "id": "demo-18-zenithfuel-sugar-free-bar",
+    "name": "Crisp-Fudge Protein Bar",
+    "brand": "ZenithFuel",
+    "category": "Protein Bar",
+    "flavor": "Almond Cocoa Crisp",
+    "servingSize": "60g",
+    "price": 120,
+    "frontClaims": ["Sugar Free", "20g Protein"],
+    "ingredients": [
+      "Whey Protein Isolate",
+      "Roasted Almonds",
+      "Maltodextrin",
+      "Maltitol",
+      "Palm Oil",
+      "Cocoa Butter",
+      "Soy Lecithin",
+      "Sucralose"
+    ],
+    "proprietaryBlends": [],
+    "nutritionPerServing": {
+      "calories": 225,
+      "protein_g": 20,
+      "carbs_g": 24,
+      "sugar_g": 3.5,
+      "fat_g": 8.0,
+      "caffeine_mg": null
+    },
+    "allergens": ["Milk", "Nuts", "Soy"],
+    "expectedScoreRange": [35, 68]
+  },
+  {
+    "id": "demo-19-crestraw-fake-isolate",
+    "name": "Ultra-Clean 100% Isolate Whey Formula",
+    "brand": "CrestRaw",
+    "category": "Whey Blend",
+    "flavor": "Belgian Chocolate",
+    "servingSize": "35g",
+    "price": 1899,
+    "frontClaims": ["100% Whey Isolate", "24g Protein"],
+    "ingredients": [
+      "Whey Protein Concentrate",
+      "Skim Milk Powder",
+      "Whey Protein Isolate",
+      "Cocoa Powder",
+      "Xanthan Gum",
+      "Soy Lecithin",
+      "Sucralose",
+      "Silicon Dioxide"
+    ],
+    "proprietaryBlends": [],
+    "nutritionPerServing": {
+      "calories": 140,
+      "protein_g": 24,
+      "carbs_g": 5.5,
+      "sugar_g": 2.5,
+      "fat_g": 2.2,
+      "caffeine_mg": null
+    },
+    "allergens": ["Milk", "Soy"],
+    "expectedScoreRange": [40, 72]
+  },
+  {
+    "id": "demo-20-vitacore-multivitamin",
+    "name": "Daily Athlete Micronutrient Stack",
+    "brand": "VitaCore",
+    "category": "Multivitamin",
+    "flavor": "Unflavored Tablets",
+    "servingSize": "2g",
+    "price": 699,
+    "frontClaims": ["Daily Athletic Recovery"],
+    "ingredients": [
+      "Magnesium Glycinate",
+      "Zinc Picolinate",
+      "Vitamin D3",
+      "Vitamin B6",
+      "Vitamin B12",
+      "Vitamin E",
+      "Black Pepper Extract"
+    ],
+    "proprietaryBlends": [],
+    "nutritionPerServing": {
+      "calories": 0,
+      "protein_g": 0,
+      "carbs_g": 0,
+      "sugar_g": 0,
+      "fat_g": 0,
+      "caffeine_mg": null
+    },
+    "allergens": [],
+    "expectedScoreRange": [74, 96]
+  }
+]

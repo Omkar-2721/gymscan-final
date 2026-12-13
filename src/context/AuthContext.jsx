@@ -1,18 +1,32 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import {
+  onAuthStateChanged,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  updateProfile,
+  signOut,
+  linkWithCredential,
+  GoogleAuthProvider,
+} from 'firebase/auth';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
 import confetti from 'canvas-confetti';
+import { auth, db, googleProvider, isFirebaseConfigured } from '../lib/firebase';
+import { authFetch, mapFirebaseAuthError } from '../lib/apiClient';
+import { validateEmailStrict, validatePasswordStrength, normalizeEmail } from '../utils/emailValidation';
 import { PLANS, DAILY_FREE_SCAN_LIMIT } from '../data/plans';
 
-const AuthContext = createContext();
+const AuthContext = createContext(null);
 
 function getTodayKey() {
-  return new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+  return new Date().toISOString().slice(0, 10);
 }
 
-function getBillingStorageKey(email) {
-  return email ? `gymscan_billing_${email}` : 'gymscan_billing_guest';
-}
-
-function createDefaultBillingState() {
+function defaultBilling() {
   return {
     currentPlan: {
       planId: 'free',
@@ -23,381 +37,382 @@ function createDefaultBillingState() {
       lastPaymentId: null,
       lastOrderId: null,
     },
-    dailyUsage: {
-      date: getTodayKey(),
-      count: 0,
-    },
+    dailyUsage: { date: getTodayKey(), count: 0 },
     paymentHistory: [],
   };
 }
 
-function normalizeBillingState(raw) {
-  const base = createDefaultBillingState();
-  if (!raw || typeof raw !== 'object') return base;
-
+function normalizeServerPlan(planObj, dailyUsage, paymentHistory) {
   const today = getTodayKey();
-  const planId = PLANS[raw?.currentPlan?.planId] ? raw.currentPlan.planId : 'free';
-  const expiresAt = raw?.currentPlan?.expiresAt || null;
-
-  // Check if a paid plan has expired
-  const isExpired =
-    planId !== 'free' && expiresAt && new Date(expiresAt).getTime() < Date.now();
-
-  const effectivePlanId = isExpired ? 'free' : planId;
-  const effectivePlan = PLANS[effectivePlanId];
-
-  const rawUsage = raw.dailyUsage || {};
-  const dailyUsage =
-    rawUsage.date === today
-      ? { date: today, count: Number(rawUsage.count) || 0 }
-      : { date: today, count: 0 };
+  const rawPlanId = planObj?.planId || 'free';
+  const expiresAt = planObj?.expiresAt || null;
+  const expired = rawPlanId !== 'free' && expiresAt && new Date(expiresAt).getTime() < Date.now();
+  const effId = expired || !PLANS[rawPlanId] ? 'free' : rawPlanId;
+  const planMeta = PLANS[effId];
 
   return {
     currentPlan: {
-      planId: effectivePlan.id,
-      planName: effectivePlan.name,
-      status: isExpired ? 'expired' : 'active',
-      activatedAt: isExpired ? null : raw?.currentPlan?.activatedAt || null,
-      expiresAt: isExpired ? null : expiresAt,
-      lastPaymentId: raw?.currentPlan?.lastPaymentId || null,
-      lastOrderId: raw?.currentPlan?.lastOrderId || null,
+      planId: planMeta.id,
+      planName: planMeta.name,
+      status: expired ? 'expired' : 'active',
+      activatedAt: expired ? null : planObj?.activatedAt || null,
+      expiresAt: expired ? null : expiresAt,
+      lastPaymentId: planObj?.lastPaymentId || null,
+      lastOrderId: planObj?.lastOrderId || null,
     },
-    dailyUsage,
-    paymentHistory: Array.isArray(raw.paymentHistory) ? raw.paymentHistory : [],
+    dailyUsage:
+      dailyUsage?.date === today
+        ? { date: today, count: Number(dailyUsage.count) || 0 }
+        : { date: today, count: 0 },
+    paymentHistory: Array.isArray(paymentHistory) ? paymentHistory : [],
   };
-}
-
-function readBillingState(email) {
-  try {
-    const raw = localStorage.getItem(getBillingStorageKey(email));
-    return normalizeBillingState(raw ? JSON.parse(raw) : null);
-  } catch (e) {
-    return createDefaultBillingState();
-  }
-}
-
-function saveBillingState(email, billingState) {
-  try {
-    localStorage.setItem(getBillingStorageKey(email), JSON.stringify(billingState));
-  } catch (e) {}
 }
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => {
-    try {
-      const savedUser = localStorage.getItem('gymscan_user');
-      return savedUser ? JSON.parse(savedUser) : null;
-    } catch (e) {
-      return null;
-    }
-  });
+  const [user, setUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [billing, setBilling] = useState(defaultBilling);
+  const [pendingGoogleCred, setPendingGoogleCred] = useState(null);
 
-  const [billing, setBilling] = useState(() => readBillingState(user?.email));
-
-  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
-  const [authPromptMessage, setAuthPromptMessage] = useState(null);
-  const [showCelebrationModal, setShowCelebrationModal] = useState(false);
-
-  const [isPricingOpen, setIsPricingOpen] = useState(false);
-  const [pricingBannerMessage, setPricingBannerMessage] = useState(null);
-
-  // Sync user record to localStorage
+  // Clean up any legacy fake localStorage auth key if present
   useEffect(() => {
-    try {
-      if (user) {
-        localStorage.setItem('gymscan_user', JSON.stringify(user));
-      } else {
-        localStorage.removeItem('gymscan_user');
-      }
-    } catch (e) {}
-  }, [user]);
-
-  // Reload and normalize billing profile whenever the signed-in user changes
-  useEffect(() => {
-    setBilling(readBillingState(user?.email));
-  }, [user?.email]);
-
-  // Persist billing state cleanly (structured for future DB migration)
-  useEffect(() => {
-    saveBillingState(user?.email, billing);
-  }, [user?.email, billing]);
-
-  const openPricingModal = (bannerMessage = null) => {
-    setPricingBannerMessage(bannerMessage);
-    setIsPricingOpen(true);
-  };
-
-  const closePricingModal = () => {
-    setIsPricingOpen(false);
-    setPricingBannerMessage(null);
-  };
-
-  // Strict email regex and domain typo validation
-  const validateEmail = (email) => {
-    if (!email) return false;
-    const clean = String(email).trim().toLowerCase();
-
-    const re = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
-    if (!re.test(clean)) return false;
-
-    const parts = clean.split('@');
-    if (parts.length !== 2) return false;
-    const [userPart, domainPart] = parts;
-    if (userPart.length < 2 || domainPart.length < 4) return false;
-
-    const typoDomains = [
-      'gmial.com', 'gmai.com', 'gamil.com', 'gmaill.com', 'gmail.co', 'gmaik.com', 'gmali.com', 'gmaol.com', 'gmeil.com',
-      'yaho.com', 'yahooo.com', 'ymail.co', 'yahou.com',
-      'hotmial.com', 'hotmai.com', 'hotmali.com',
-      'outlok.com', 'outloo.com', 'outlock.com'
-    ];
-
-    if (typoDomains.includes(domainPart)) {
-      return false;
-    }
-
-    const domainParts = domainPart.split('.');
-    if (domainParts.length < 2) return false;
-    const tld = domainParts[domainParts.length - 1];
-    if (tld.length < 2 || tld.length > 10) return false;
-
-    return true;
-  };
-
-  const loginWithEmail = (rawEmail) => {
-    const cleanEmail = String(rawEmail).trim().toLowerCase();
-
-    const parts = cleanEmail.split('@');
-    if (parts.length === 2) {
-      const domain = parts[1];
-      if (['gmial.com', 'gmai.com', 'gamil.com', 'gmaill.com', 'gmali.com', 'gmaol.com', 'gmeil.com'].includes(domain)) {
-        return { success: false, error: "Typo detected: Did you mean '@gmail.com'? Please enter your correct email." };
-      }
-      if (['yaho.com', 'yahooo.com', 'yahou.com'].includes(domain)) {
-        return { success: false, error: "Typo detected: Did you mean '@yahoo.com'? Please enter your correct email." };
-      }
-      if (['hotmial.com', 'hotmai.com'].includes(domain)) {
-        return { success: false, error: "Typo detected: Did you mean '@hotmail.com'? Please enter your correct email." };
-      }
-      if (['outlok.com', 'outloo.com'].includes(domain)) {
-        return { success: false, error: "Typo detected: Did you mean '@outlook.com'? Please enter your correct email." };
-      }
-    }
-
-    if (!validateEmail(cleanEmail)) {
-      return { success: false, error: 'Please enter a valid active email address (e.g. athlete@gmail.com)' };
-    }
-
-    let usedScans = 0;
-    try {
-      const storedData = localStorage.getItem('gymscan_user_' + cleanEmail);
-      if (storedData) {
-        const parsed = JSON.parse(storedData);
-        usedScans = parsed.usedScans || 0;
-      }
-    } catch (e) {}
-
-    // If a paid plan was purchased as guest right before signing in, merge it onto the user's billing record
-    const guestBilling = readBillingState(null);
-    const userBilling = readBillingState(cleanEmail);
-    if (guestBilling.currentPlan.planId !== 'free' && userBilling.currentPlan.planId === 'free') {
-      const merged = {
-        ...userBilling,
-        currentPlan: guestBilling.currentPlan,
-        paymentHistory: [...guestBilling.paymentHistory, ...userBilling.paymentHistory],
-      };
-      saveBillingState(cleanEmail, merged);
-      saveBillingState(null, createDefaultBillingState());
-    }
-
-    const newUser = {
-      email: cleanEmail,
-      freeScans: DAILY_FREE_SCAN_LIMIT,
-      usedScans,
-      signedInAt: new Date().toISOString(),
-    };
-
-    setUser(newUser);
-    try {
-      localStorage.setItem('gymscan_user_' + cleanEmail, JSON.stringify(newUser));
-      localStorage.setItem('gymscan_user', JSON.stringify(newUser));
-    } catch (e) {}
-
-    setIsAuthModalOpen(false);
-    setShowCelebrationModal(true);
-
-    try {
-      confetti({
-        particleCount: 110,
-        spread: 80,
-        origin: { y: 0.6 },
-        colors: ['#E11D48', '#FDA4AF', '#10B981', '#F59E0B', '#3B82F6']
-      });
-    } catch (e) {}
-
-    return { success: true, user: newUser };
-  };
-
-  const logout = () => {
-    setUser(null);
     try {
       localStorage.removeItem('gymscan_user');
-    } catch (e) {}
+    } catch {}
+  }, []);
+
+  const syncServerAccount = useCallback(async (fbUser) => {
+    if (!fbUser || !fbUser.emailVerified) {
+      setBilling(defaultBilling());
+      return;
+    }
+
+    try {
+      const res = await authFetch('/api/user/me');
+      if (res.ok) {
+        const data = await res.json();
+        setBilling(normalizeServerPlan(data.plan, data.dailyUsage, data.paymentHistory));
+        return;
+      }
+    } catch {}
+
+    // Fallback to Firestore user document directly if Express proxy is unavailable (e.g. static deploy)
+    if (db) {
+      try {
+        const ref = doc(db, 'users', fbUser.uid);
+        const snap = await getDoc(ref);
+        if (snap.exists()) {
+          const d = snap.data();
+          setBilling(normalizeServerPlan(d.plan, d.dailyUsage, d.paymentHistory));
+          return;
+        }
+        await setDoc(ref, { uid: fbUser.uid, email: fbUser.email, ...defaultBilling() }, { merge: true });
+      } catch {}
+    }
+
+    setBilling(defaultBilling());
+  }, []);
+
+  useEffect(() => {
+    if (!isFirebaseConfigured || !auth) {
+      setUser(null);
+      setAuthLoading(false);
+      return;
+    }
+
+    // Complete redirect Google flow if returning from signInWithRedirect
+    getRedirectResult(auth)
+      .then((res) => {
+        if (res?.user && pendingGoogleCred) {
+          return linkWithCredential(res.user, pendingGoogleCred).catch(() => {});
+        }
+      })
+      .catch(() => {});
+
+    const unsub = onAuthStateChanged(auth, async (fbUser) => {
+      if (fbUser) {
+        const formatted = {
+          uid: fbUser.uid,
+          email: fbUser.email,
+          name: fbUser.displayName || fbUser.email?.split('@')[0] || 'Athlete',
+          displayName: fbUser.displayName || fbUser.email?.split('@')[0] || 'Athlete',
+          photoURL: fbUser.photoURL || null,
+          emailVerified: Boolean(fbUser.emailVerified),
+        };
+        setUser(formatted);
+        await syncServerAccount(formatted);
+      } else {
+        setUser(null);
+        setBilling(defaultBilling());
+      }
+      setAuthLoading(false);
+    });
+
+    return () => unsub();
+  }, [syncServerAccount]);
+
+  const signUpWithEmail = async ({ name, email, password }) => {
+    if (!isFirebaseConfigured || !auth) {
+      return { ok: false, error: 'Firebase is not configured yet. Set VITE_FIREBASE_* variables in .env.' };
+    }
+    const emailCheck = validateEmailStrict(email);
+    if (!emailCheck.valid) {
+      return { ok: false, error: emailCheck.error, suggestion: emailCheck.suggestion };
+    }
+    const pwCheck = validatePasswordStrength(password);
+    if (!pwCheck.valid) {
+      return { ok: false, error: pwCheck.error };
+    }
+
+    try {
+      const cred = await createUserWithEmailAndPassword(auth, emailCheck.email, password);
+      if (name && name.trim()) {
+        await updateProfile(cred.user, { displayName: name.trim() });
+      }
+      await sendEmailVerification(cred.user);
+      setUser({
+        uid: cred.user.uid,
+        email: cred.user.email,
+        name: name?.trim() || cred.user.email.split('@')[0],
+        displayName: name?.trim() || cred.user.email.split('@')[0],
+        photoURL: null,
+        emailVerified: Boolean(cred.user.emailVerified),
+      });
+      return { ok: true, requiresVerification: !cred.user.emailVerified };
+    } catch (err) {
+      return { ok: false, error: mapFirebaseAuthError(err), code: err?.code };
+    }
   };
 
-  /**
-   * Saves a verified paid plan & appends a payment record to localStorage.
-   */
+  const signInWithEmail = async ({ email, password }) => {
+    if (!isFirebaseConfigured || !auth) {
+      return { ok: false, error: 'Firebase is not configured yet. Set VITE_FIREBASE_* variables in .env.' };
+    }
+    const clean = normalizeEmail(email);
+    const emailCheck = validateEmailStrict(clean);
+    if (!emailCheck.valid) {
+      return { ok: false, error: emailCheck.error, suggestion: emailCheck.suggestion };
+    }
+
+    try {
+      const cred = await signInWithEmailAndPassword(auth, clean, password);
+      if (pendingGoogleCred) {
+        try {
+          await linkWithCredential(cred.user, pendingGoogleCred);
+          setPendingGoogleCred(null);
+        } catch {}
+      }
+      const verified = Boolean(cred.user.emailVerified);
+      setUser({
+        uid: cred.user.uid,
+        email: cred.user.email,
+        name: cred.user.displayName || cred.user.email.split('@')[0],
+        displayName: cred.user.displayName || cred.user.email.split('@')[0],
+        photoURL: cred.user.photoURL || null,
+        emailVerified: verified,
+      });
+      return { ok: true, emailVerified: verified };
+    } catch (err) {
+      return { ok: false, error: mapFirebaseAuthError(err), code: err?.code };
+    }
+  };
+
+  const signInWithGoogle = async () => {
+    if (!isFirebaseConfigured || !auth || !googleProvider) {
+      return { ok: false, error: 'Firebase is not configured yet. Set VITE_FIREBASE_* variables in .env.' };
+    }
+    googleProvider.setCustomParameters({ prompt: 'select_account' });
+    try {
+      const result = await signInWithPopup(auth, googleProvider);
+      return { ok: true, user: result.user };
+    } catch (err) {
+      if (err?.code === 'auth/popup-blocked') {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return { ok: true, redirected: true };
+        } catch (redirErr) {
+          return { ok: false, error: mapFirebaseAuthError(redirErr) };
+        }
+      }
+      if (err?.code === 'auth/account-exists-with-different-credential') {
+        const pendingCred = GoogleAuthProvider.credentialFromError(err);
+        if (pendingCred) setPendingGoogleCred(pendingCred);
+        return {
+          ok: false,
+          needsLink: true,
+          email: err?.customData?.email || '',
+          error: mapFirebaseAuthError(err),
+        };
+      }
+      return { ok: false, error: mapFirebaseAuthError(err) };
+    }
+  };
+
+  const resendVerificationEmail = async () => {
+    if (!auth?.currentUser) return { ok: false, error: 'No signed-in session found.' };
+    try {
+      await sendEmailVerification(auth.currentUser);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: mapFirebaseAuthError(err) };
+    }
+  };
+
+  const refreshCurrentUser = async () => {
+    if (!auth?.currentUser) return { ok: false, emailVerified: false };
+    try {
+      await auth.currentUser.reload();
+      await auth.currentUser.getIdToken(true);
+      const cur = auth.currentUser;
+      const formatted = {
+        uid: cur.uid,
+        email: cur.email,
+        name: cur.displayName || cur.email?.split('@')[0],
+        displayName: cur.displayName || cur.email?.split('@')[0],
+        photoURL: cur.photoURL || null,
+        emailVerified: Boolean(cur.emailVerified),
+      };
+      setUser(formatted);
+      if (formatted.emailVerified) {
+        await syncServerAccount(formatted);
+      }
+      return { ok: true, emailVerified: formatted.emailVerified };
+    } catch (err) {
+      return { ok: false, emailVerified: false, error: mapFirebaseAuthError(err) };
+    }
+  };
+
+  const sendPasswordReset = async (email) => {
+    if (!isFirebaseConfigured || !auth) {
+      return { ok: false, error: 'Firebase is not configured yet.' };
+    }
+    const emailCheck = validateEmailStrict(email);
+    if (!emailCheck.valid) {
+      return { ok: false, error: emailCheck.error, suggestion: emailCheck.suggestion };
+    }
+    try {
+      await sendPasswordResetEmail(auth, emailCheck.email);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: mapFirebaseAuthError(err) };
+    }
+  };
+
+  const logout = async () => {
+    if (auth) {
+      try {
+        await signOut(auth);
+      } catch {}
+    }
+    setUser(null);
+    setBilling(defaultBilling());
+  };
+
   const activatePaidPlan = ({ planId, paymentId, orderId, amount, currency = 'INR', verifiedAt }) => {
     const plan = PLANS[planId];
     if (!plan || plan.id === 'free') return;
-
     const now = verifiedAt ? new Date(verifiedAt) : new Date();
-    const expiresAt = new Date(now.getTime() + (plan.durationDays || 30) * 24 * 60 * 60 * 1000);
+    const expiresAt = new Date(now.getTime() + (plan.durationDays || 30) * 86400_000).toISOString();
 
-    const record = {
-      id: `txn_${Date.now()}`,
-      paymentId,
-      orderId,
-      planId: plan.id,
-      planName: plan.name,
-      amount: Number(amount) || plan.amountPaise,
-      currency: currency || plan.currency,
-      status: 'verified',
-      paidAt: now.toISOString(),
-    };
-
-    setBilling((prev) => {
-      const normalized = normalizeBillingState(prev);
-      const next = {
-        ...normalized,
-        currentPlan: {
+    setBilling((prev) => ({
+      ...prev,
+      currentPlan: {
+        planId: plan.id,
+        planName: plan.name,
+        status: 'active',
+        activatedAt: now.toISOString(),
+        expiresAt,
+        lastPaymentId: paymentId,
+        lastOrderId: orderId,
+      },
+      paymentHistory: [
+        {
+          id: `txn_${Date.now()}`,
+          paymentId,
+          orderId,
           planId: plan.id,
           planName: plan.name,
-          status: 'active',
-          activatedAt: now.toISOString(),
-          expiresAt: expiresAt.toISOString(),
-          lastPaymentId: paymentId,
-          lastOrderId: orderId,
+          amount: Number(amount) || plan.amountPaise,
+          currency,
+          status: 'verified',
+          paidAt: now.toISOString(),
         },
-        paymentHistory: [record, ...normalized.paymentHistory],
-      };
-      saveBillingState(user?.email, next);
-      return next;
-    });
+        ...(prev.paymentHistory || []),
+      ],
+    }));
 
     try {
       confetti({
-        particleCount: 130,
-        spread: 90,
+        particleCount: 120,
+        spread: 85,
         origin: { y: 0.6 },
-        colors: ['#10B981', '#E11D48', '#F59E0B', '#FFFFFF'],
+        colors: ['#a3e635', '#10b981', '#f59e0b', '#ffffff'],
       });
-    } catch (e) {}
+    } catch {}
   };
 
   const currentPlanId = billing.currentPlan.planId;
   const currentPlan = PLANS[currentPlanId] || PLANS.free;
   const isPaidPlan = currentPlan.id !== 'free';
   const hasUnlimitedScans = Boolean(currentPlan.unlimitedScans);
-  const hasDetailedRiskReport = Boolean(currentPlan.detailedRiskReport);
-
   const today = getTodayKey();
   const dailyUsedCount = billing.dailyUsage.date === today ? billing.dailyUsage.count : 0;
   const dailyScansRemaining = hasUnlimitedScans
     ? Infinity
     : Math.max(0, DAILY_FREE_SCAN_LIMIT - dailyUsedCount);
 
-  // Consume 1 scan from user quota (respects daily limit on Free, unlimited on Pro/Premium)
   const consumeScan = () => {
-    if (!user) {
-      requireAuth('Please sign in with your email to unlock your 5 Free Daily AI Supplement Scans!');
-      return false;
-    }
-
-    if (!hasUnlimitedScans && dailyScansRemaining <= 0) {
-      openPricingModal(
-        `You have used all ${DAILY_FREE_SCAN_LIMIT} free scans for today. Upgrade to Pro or Premium for unlimited daily scans & full clinical risk reports!`
-      );
-      return false;
-    }
+    if (!user || !user.emailVerified) return false;
+    if (!hasUnlimitedScans && dailyScansRemaining <= 0) return false;
 
     if (!hasUnlimitedScans) {
-      setBilling((prev) => {
-        const normalized = normalizeBillingState(prev);
-        const nextCount = (normalized.dailyUsage.date === today ? normalized.dailyUsage.count : 0) + 1;
-        const next = {
-          ...normalized,
-          dailyUsage: { date: today, count: nextCount },
-        };
-        saveBillingState(user?.email, next);
-        return next;
-      });
+      setBilling((prev) => ({
+        ...prev,
+        dailyUsage: {
+          date: today,
+          count: (prev.dailyUsage.date === today ? prev.dailyUsage.count : 0) + 1,
+        },
+      }));
+      authFetch('/api/user/consume-scan', { method: 'POST' }).catch(() => {});
     }
-
-    const updatedUser = {
-      ...user,
-      freeScans: hasUnlimitedScans ? '∞' : Math.max(0, dailyScansRemaining - 1),
-      usedScans: (user.usedScans || 0) + 1,
-    };
-
-    setUser(updatedUser);
-    try {
-      localStorage.setItem('gymscan_user_' + user.email, JSON.stringify(updatedUser));
-      localStorage.setItem('gymscan_user', JSON.stringify(updatedUser));
-    } catch (e) {}
-
     return true;
   };
 
-  // Require auth interceptor
-  const requireAuth = (customPrompt = 'Please sign in with your email to continue') => {
-    if (user) return true;
-    setAuthPromptMessage(customPrompt);
-    setIsAuthModalOpen(true);
-    return false;
-  };
-
   return (
-    <AuthContext.Provider value={{
-      user,
-      isLoggedIn: !!user,
-      currentPlanId,
-      currentPlan,
-      subscription: billing.currentPlan,
-      paymentHistory: billing.paymentHistory,
-      isPaidPlan,
-      hasUnlimitedScans,
-      hasDetailedRiskReport,
-      dailyScansRemaining,
-      dailyUsedCount,
-      freeScansRemaining: hasUnlimitedScans ? '∞' : dailyScansRemaining,
-      validateEmail,
-      loginWithEmail,
-      logout,
-      activatePaidPlan,
-      consumeScan,
-      requireAuth,
-      isAuthModalOpen,
-      setIsAuthModalOpen,
-      authPromptMessage,
-      setAuthPromptMessage,
-      showCelebrationModal,
-      setShowCelebrationModal,
-      isPricingOpen,
-      openPricingModal,
-      closePricingModal,
-      pricingBannerMessage,
-    }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        authLoading,
+        isLoggedIn: Boolean(user),
+        isEmailVerified: Boolean(user?.emailVerified),
+        isFirebaseConfigured,
+        currentPlanId,
+        currentPlan,
+        subscription: billing.currentPlan,
+        paymentHistory: billing.paymentHistory,
+        isPaidPlan,
+        hasUnlimitedScans,
+        hasDetailedRiskReport: Boolean(currentPlan.detailedRiskReport),
+        dailyScansRemaining,
+        dailyUsedCount,
+        validateEmail: (e) => validateEmailStrict(e).valid,
+        signUpWithEmail,
+        signInWithEmail,
+        signInWithGoogle,
+        resendVerificationEmail,
+        refreshCurrentUser,
+        sendPasswordReset,
+        logout,
+        activatePaidPlan,
+        consumeScan,
+        pendingGoogleCred: Boolean(pendingGoogleCred),
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );
 }
 
 export function useAuth() {
-  const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error('useAuth must be used within an AuthProvider');
-  }
-  return context;
+  return useContext(AuthContext);
 }

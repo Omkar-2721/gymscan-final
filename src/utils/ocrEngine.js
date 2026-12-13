@@ -56,7 +56,13 @@ export async function recognizeSingleVariant(imageInput, psm = '6') {
       tessedit_pageseg_mode: String(psm),
     });
 
-    const ret = await worker.recognize(imageInput);
+    const RECOGNIZE_TIMEOUT_MS = 20000;
+    const ret = await Promise.race([
+      worker.recognize(imageInput),
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('OCR pass timed out')), RECOGNIZE_TIMEOUT_MS)
+      ),
+    ]);
     const data = ret?.data || {};
     const rawText = data.text || '';
     const rawLines = Array.isArray(data.lines) ? data.lines : [];
@@ -68,6 +74,7 @@ export async function recognizeSingleVariant(imageInput, psm = '6') {
               text: (ln.text || '').trim(),
               confidence: Math.round(Number(ln.confidence ?? data.confidence ?? 0)),
               bbox: ln.bbox || null,
+              height: ln.bbox ? Math.max(0, Math.round((ln.bbox.y1 ?? 0) - (ln.bbox.y0 ?? 0))) : 0,
             }))
             .filter((ln) => ln.text.length > 0)
         : rawText
@@ -76,6 +83,7 @@ export async function recognizeSingleVariant(imageInput, psm = '6') {
               text: t.trim(),
               confidence: Math.round(Number(data.confidence ?? 0)),
               bbox: null,
+              height: 0,
             }))
             .filter((ln) => ln.text.length > 0);
 
@@ -92,17 +100,26 @@ export async function recognizeSingleVariant(imageInput, psm = '6') {
   });
 }
 
+const OCR_DOMAIN_KEYWORD_RE = /\b(?:whey|protein|isolate|concentrate|creatine|ingredients|supplement|nutrition|serving|calories|kcal|sugar|caffeine|amino|bcaa|sucralose|lecithin|cocoa|muscle|blaze|biozyme|optimum|gold|standard|dymatize|myprotein|avvatar|nakpro|isopure|gnc|muscletech|nitrotech|cellucor|syntha|wellcore|bigmuscles|labrada|nutrabay|healthkart|beastlife|scitron)\b/gi;
+
 /**
- * Scores an OCR variant result by confidence + alphabetic word quality
- * so a binary variant full of punctuation specks doesn't beat clean text.
+ * Scores an OCR variant result by confidence + alphabetic word quality + supplement keywords
+ * so a binary variant with 2 noise chars ("ET i)") never beats a variant reading real words.
  */
 function scoreVariantQuality(res) {
   const text = (res.text || '').trim();
   if (!text) return -1;
   const alphaChars = (text.match(/[a-zA-Z]/g) || []).length;
-  const alphaRatio = alphaChars / Math.max(1, text.length);
   const wordCount = (text.match(/[a-zA-Z]{3,}/g) || []).length;
-  return res.confidence * 0.75 + alphaRatio * 25 + Math.min(20, wordCount * 0.7);
+  if (alphaChars < 5 || wordCount === 0) return -1;
+  const alphaRatio = alphaChars / Math.max(1, text.length);
+  const domainHits = (text.match(OCR_DOMAIN_KEYWORD_RE) || []).length;
+  return (
+    res.confidence * 0.45 +
+    alphaRatio * 20 +
+    Math.min(35, wordCount * 2.5) +
+    Math.min(36, domainHits * 10)
+  );
 }
 
 /**
@@ -173,37 +190,109 @@ export async function recognizeWithVariants(
   variants,
   { fastMode = false, imgWidth = null, imgHeight = null } = {}
 ) {
-  const passes = [];
+  const variantMap = new Map(variants.map((v) => [v.id, v]));
+  const primaryPasses = [];
+  const secondaryPasses = [];
+
   if (fastMode) {
-    const v = variants[1] || variants[0];
-    if (v) passes.push({ ...v, psm: '6' });
+    const v = variantMap.get('high_contrast') || variants[1] || variants[0];
+    if (v) primaryPasses.push({ ...v, psm: '6' });
   } else {
+    // Run the fastest, highest-signal PSM 6 passes first (CLAHE contrast + inverted dark-jar + grayscale)
+    const firstOrder = ['high_contrast', 'inverted_contrast', 'grayscale', 'thresholded'];
+    const added = new Set();
+    for (const id of firstOrder) {
+      const v = variantMap.get(id);
+      if (v) {
+        added.add(id);
+        if (id === 'thresholded') {
+          secondaryPasses.push({ ...v, psm: '6' });
+          secondaryPasses.push({ ...v, psm: '4' });
+        } else {
+          primaryPasses.push({ ...v, psm: '6' });
+          secondaryPasses.push({ ...v, psm: '4' });
+        }
+      }
+    }
     for (const v of variants) {
-      passes.push({ ...v, psm: '6' });
-      passes.push({ ...v, psm: '4' });
+      if (!added.has(v.id)) {
+        primaryPasses.push({ ...v, psm: '6' });
+        secondaryPasses.push({ ...v, psm: '4' });
+      }
     }
   }
 
   const variantResults = [];
-  for (const pass of passes) {
+  const runPass = async (pass) => {
     const input = pass.buffer || pass.dataUrl;
-    const res = await recognizeSingleVariant(input, pass.psm);
-    const qualityScore = scoreVariantQuality(res);
-    variantResults.push({
-      id: pass.id,
-      label: pass.label,
-      psm: pass.psm,
-      ...res,
-      qualityScore: Math.round(qualityScore * 10) / 10,
-    });
+    if (!input) return;
+    try {
+      const res = await recognizeSingleVariant(input, pass.psm);
+      const qualityScore = scoreVariantQuality(res);
+      variantResults.push({
+        id: pass.id,
+        label: pass.label,
+        psm: pass.psm,
+        ...res,
+        qualityScore: Math.round(qualityScore * 10) / 10,
+      });
+    } catch (_) {
+      // Skip timed-out or failed variant pass cleanly so scan never hangs
+    }
+  };
 
-    // Early exit only when already >= 92% confidence and rich extracted text
-    if (!fastMode && variantResults.length >= 2 && res.confidence >= 92 && (res.text || '').length > 100) {
-      break;
+  for (const pass of primaryPasses) {
+    await runPass(pass);
+    const best = variantResults[variantResults.length - 1];
+    if (!fastMode && best) {
+      const wc = ((best.text || '').match(/[a-zA-Z]{3,}/g) || []).length;
+      const dh = (best.text.match(OCR_DOMAIN_KEYWORD_RE) || []).length;
+      OCR_DOMAIN_KEYWORD_RE.lastIndex = 0;
+      if (best.confidence >= 84 && wc >= 10 && dh >= 2) {
+        break;
+      }
     }
   }
 
   variantResults.sort((a, b) => b.qualityScore - a.qualityScore);
+  const bestPrimary = variantResults[0];
+  const primaryWords = ((bestPrimary?.text || '').match(/[a-zA-Z]{3,}/g) || []).length;
+  const primaryDomainHits = bestPrimary?.text
+    ? (bestPrimary.text.match(OCR_DOMAIN_KEYWORD_RE) || []).length
+    : 0;
+  OCR_DOMAIN_KEYWORD_RE.lastIndex = 0;
+
+  // Only spend extra time on PSM 4 / Sauvola / PSM 11 if primary passes didn't read rich supplement text yet
+  const needsDeepRetry =
+    !fastMode &&
+    (!bestPrimary ||
+      bestPrimary.confidence < 72 ||
+      primaryWords < 8 ||
+      (primaryDomainHits < 2 && primaryWords < 16));
+
+  if (needsDeepRetry) {
+    for (const pass of secondaryPasses) {
+      await runPass(pass);
+      const latest = variantResults[variantResults.length - 1];
+      if (latest && latest.confidence >= 84 && (latest.text || '').length > 100) {
+        break;
+      }
+    }
+    variantResults.sort((a, b) => b.qualityScore - a.qualityScore);
+  }
+
+  // If full-pass PSM 6/4 found sparse text (e.g. curved front jar with large graphics), try PSM 11 sparse text
+  const topWords = ((variantResults[0]?.text || '').match(/[a-zA-Z]{3,}/g) || []).length;
+  if (!fastMode && topWords < 6 && variants.length > 0) {
+    const sparseTargets = variants
+      .filter((v) => v.id === 'inverted_contrast' || v.id === 'high_contrast' || v.id === 'grayscale')
+      .slice(0, 2);
+    for (const v of sparseTargets) {
+      await runPass({ ...v, psm: '11' });
+    }
+    variantResults.sort((a, b) => b.qualityScore - a.qualityScore);
+  }
+
   const winner = variantResults[0] || {
     id: 'none',
     label: 'None',
@@ -213,20 +302,27 @@ export async function recognizeWithVariants(
     lines: [],
   };
 
-  // Merge any high-confidence ingredient-like lines from runner-up if missing in winner
+  // Merge useful ingredient/packaging lines from top runner-up variants if missing in winner
   let mergedText = winner.text;
-  if (variantResults.length > 1) {
-    const runnerUp = variantResults[1];
-    const winnerLower = (winner.text || '').toLowerCase();
-    const extraLines = (runnerUp.lines || [])
-      .filter((ln) => ln.confidence >= 70 && ln.text.length >= 4)
-      .filter((ln) => {
-        const key = ln.text.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14);
-        return key.length >= 5 && !winnerLower.replace(/[^a-z0-9]/g, '').includes(key);
-      })
-      .map((ln) => ln.text);
-
-    if (extraLines.length > 0 && winner.confidence < 82) {
+  if (variantResults.length > 1 && winner.confidence < 85) {
+    const winnerNorm = (winner.text || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const seenExtra = new Set();
+    const extraLines = [];
+    for (const runnerUp of variantResults.slice(1, 3)) {
+      for (const ln of runnerUp.lines || []) {
+        const cleanLn = (ln.text || '').trim();
+        if (cleanLn.length < 4) continue;
+        const hasDomain = OCR_DOMAIN_KEYWORD_RE.test(cleanLn);
+        OCR_DOMAIN_KEYWORD_RE.lastIndex = 0;
+        if (ln.confidence < 60 && !hasDomain) continue;
+        const key = cleanLn.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14);
+        if (key.length >= 5 && !winnerNorm.includes(key) && !seenExtra.has(key)) {
+          seenExtra.add(key);
+          extraLines.push(cleanLn);
+        }
+      }
+    }
+    if (extraLines.length > 0) {
       mergedText = `${winner.text}\n${extraLines.join('\n')}`.trim();
     }
   }
@@ -247,7 +343,8 @@ export async function recognizeWithVariants(
   return {
     text: mergedText,
     confidence: winner.confidence,
-    perLineConfidence: winner.lines.map(({ text, confidence }) => ({ text, confidence })),
+    perLineConfidence: winner.lines.map(({ text, confidence, bbox, height }) => ({ text, confidence, bbox, height })),
+    lines: winner.lines,
     winningVariant: { id: winner.id, label: winner.label, psm: winner.psm },
     regionBBox,
     variantStats: variantResults.map((v) => ({
@@ -287,6 +384,9 @@ export function normalizeOcrToken(raw) {
     .replace(/taur[1iI]ne/gi, 'taurine')
     .replace(/creat[1iI]ne/gi, 'creatine')
     .replace(/aspartarne/gi, 'aspartame')
+    .replace(/\bpr[o0]ten\b/gi, 'protein')
+    .replace(/\bb[i1l][o0]zvme\b/gi, 'biozyme')
+    .replace(/\bmusc[l1i]eb[l1i]aze\b/gi, 'muscleblaze')
     .replace(/\bwarming\s*:/gi, 'Warning:')
     // Fix OCR letter/digit confusion inside E-numbers (e.g. E95l -> E951, E9S1 -> E951)
     .replace(/\b[eE]([0-9oOlIiSs]{3,4})\b/g, (_, digits) =>
@@ -340,11 +440,77 @@ export function splitRespectingParentheses(text) {
 }
 
 /**
+ * Heuristic photo-type classifier for offline Tesseract / text extraction.
+ * Returns { type: 'front' | 'ingredients_panel' | 'nutrition_table' | 'other', hasIngredients, hasNutrition, hasFrontMarketing }.
+ */
+export function classifyPhotoTextType(rawText) {
+  const norm = normalizeOcrToken(rawText || '').toLowerCase();
+  if (!norm || norm.length < 4) {
+    return { type: 'other', hasIngredients: false, hasNutrition: false, hasFrontMarketing: false };
+  }
+
+  const hasExplicitIngredientsHeading =
+    /\b(?:other\s+|active\s+)?[i1l]ngred[i1l]?[e3]nt[s5]?\b(?:\s*[:\-])?/i.test(norm) ||
+    /\bcomp[o0]s[i1l]t[i1l][o0]n\s*[:\-]/i.test(norm);
+
+  const hasNutrition =
+    /\b(?:supplement\s+facts|nutrition(?:al)?\s+(?:facts|information|profile)|per\s+serving|serving\s+size|servings\s+per\s+container|amount\s+per\s+serving|%?\s*daily\s+value)\b/i.test(
+      norm
+    ) ||
+    (/\bcal[o0]r[i1l]e[s5]?\b|\benergy\b/i.test(norm) && /\b(?:total\s+fat|carbohydrat|sugar|sodium|protein|proten)\b/i.test(norm));
+
+  // Detect comma-separated OR newline-separated ingredient tokens even if "Ingredients:" heading was cropped/garbled
+  const commaParts = splitRespectingParentheses(norm).filter((p) => p.length >= 3);
+  const lineParts = norm.split(/\r?\n/).map((p) => p.trim()).filter((p) => p.length >= 3);
+  const candidateTokens = commaParts.length >= lineParts.length ? commaParts : lineParts;
+  const dictMatches =
+    candidateTokens.length >= 2
+      ? candidateTokens.filter((tok) => {
+          const hit = matchIngredientToDictionary(tok);
+          return hit && !hit.unrecognized;
+        }).length
+      : 0;
+
+  const hasIngredients =
+    hasExplicitIngredientsHeading ||
+    dictMatches >= 2 ||
+    (hasNutrition && dictMatches >= 1 && candidateTokens.length >= 2);
+
+  const hasFrontMarketing =
+    /\b(?:whey|wh[e3]y|isolate|i[s5]olate|creatine|creatin|mass\s+gainer|pre[\s-]*workout|bcaa|performance|perf[o0]rmance|gold\s+standard|biozyme|b[i1l]ozyme|iso[\s-]*zero|nitro[\s-]*tech|syntha[\s-]*6|serious\s+mass|crude\s+whey|flavour|flavor|chocolate|vanilla|mango|cookies|net\s+wt|kg\b|lbs?\b|g\s+prot[e3]?[i1l]?n|servings|prot[e3]?[i1l]?n)\b/i.test(
+      norm
+    ) && !hasIngredients && !hasNutrition;
+
+  let type = 'other';
+  if (hasIngredients) {
+    type = 'ingredients_panel';
+  } else if (hasNutrition) {
+    type = 'nutrition_table';
+  } else if (hasFrontMarketing || (norm.match(/[a-z]{3,}/g) || []).length >= 2) {
+    const hasSupplementBrandOrWord =
+      /\b(?:prot[e3]?[i1l]?n|proten|whey|creatin|amino|bcaa|pre[\s-]*workout|gainer|nutrit|muscle|blaze|biozyme|optimum|dymatize|isopure|myprotein|avvatar|nakpro|as[\s-]*it[\s-]*is|healthkart|nutrabay|gnc|bsn|cellucor|yogabar|fast&up|labrada|nitro|syntha|wellcore|bigmuscles|beastlife|scitron|rule)\b/i.test(
+        norm
+      );
+    if (hasSupplementBrandOrWord || hasFrontMarketing) {
+      type = 'front';
+    }
+  }
+
+  return {
+    type,
+    hasIngredients,
+    hasNutrition,
+    hasFrontMarketing,
+  };
+}
+
+/**
  * Extracts the Ingredients / Other Ingredients / Supplement Facts region from full label OCR,
  * stopping before Contains / Allergen / Directions / Warning sections.
  * Handles hyphenated line breaks, multi-line wrapping, parentheses, and proprietary blends.
+ * Never treats front-label slogans/product lines/flavors as ingredients when no ingredient list exists.
  */
-export function extractLabelSection(rawText) {
+export function extractLabelSection(rawText, { allowUnheadedCommaList = true } = {}) {
   if (!rawText || typeof rawText !== 'string') {
     return { sectionText: '', foundRegion: false, proprietaryBlends: [], tokens: [] };
   }
@@ -365,6 +531,17 @@ export function extractLabelSection(rawText) {
   if (startMatch && startMatch.index !== undefined) {
     foundRegion = true;
     region = text.slice(startMatch.index + startMatch[0].length);
+  } else {
+    // No Ingredients / Supplement Facts header found:
+    // ONLY accept unheaded text if it is clearly a comma/semicolon-separated list of real ingredients,
+    // NEVER sweep front-of-pack product titles, flavors, or slogans into ingredients.
+    if (!allowUnheadedCommaList) {
+      return { sectionText: '', foundRegion: false, proprietaryBlends: [], tokens: [] };
+    }
+    const commaCount = (text.match(/,|;/g) || []).length;
+    if (commaCount === 0) {
+      return { sectionText: '', foundRegion: false, proprietaryBlends: [], tokens: [] };
+    }
   }
 
   // 3. Locate section end: Contains / Allergen / Directions / Suggested Use / Warning (including OCR "Warming")
@@ -389,20 +566,26 @@ export function extractLabelSection(rawText) {
       )
   );
 
-  // Join wrapped lines while keeping comma boundaries intact
+  // Join wrapped lines while splitting distinct Supplement Facts / capitalized ingredient rows
   let joined = '';
   for (const line of cleanedLines) {
     if (!joined) {
       joined = line;
-    } else if (/[,;:]$/.test(joined)) {
-      joined += ' ' + line;
-    } else if (/^[a-z(]/.test(line) || !/[.,;]$/.test(joined)) {
-      // Wrapped sentence or ingredient list continuation
+      continue;
+    }
+    const openParens = (joined.match(/\(/g) || []).length - (joined.match(/\)/g) || []).length;
+    if (/[,;:\-]$/.test(joined) || openParens > 0 || /^[a-z(\[]/.test(line)) {
       joined += ' ' + line;
     } else {
       joined += ', ' + line;
     }
   }
+
+  // Split tabular Supplement Facts rows packed with dosages (e.g. "Beta-Alanine 3200 mg Caffeine Anhydrous 200 mg")
+  joined = joined.replace(
+    /\b(\d+(?:[.,]\d+)?\s*(?:mg|mcg|ug|g|iu))\s+(?=[A-Z][a-zA-Z0-9\-]{2,})/g,
+    '$1, '
+  );
 
   // 5. Extract proprietary blend names & amounts in mg/g while flattening sub-ingredients
   const proprietaryBlends = [];
@@ -437,11 +620,18 @@ export function extractLabelSection(rawText) {
     }
   }
 
+  const filteredTokens = expandedTokens.filter(
+    (tok) =>
+      !/^(?:biozyme|performance|gold\s+standard|rich\s+chocolate|double\s+rich\s+chocolate|cookies\s*(?:&|and)\s*cream|mango|vanilla\s+ice\s+cream|net\s+wt|serving\s+size|best\s+seller|enhanced\s+absorption)$/i.test(
+        tok.trim()
+      )
+  );
+
   return {
     sectionText: joined,
     foundRegion,
     proprietaryBlends,
-    tokens: expandedTokens,
+    tokens: foundRegion || filteredTokens.length >= 2 ? filteredTokens : [],
   };
 }
 
@@ -656,39 +846,45 @@ export function extractMacrosFromOCR(rawText) {
     for (const pat of patterns) {
       const m = norm.match(pat);
       if (m && m[1]) {
-        return m[1].replace(/[oO]/g, '0').replace(/\s+/g, '');
+        return m[1].replace(/[oO]/g, '0').replace(/,/g, '.').replace(/\s+/g, '');
       }
     }
     return null;
   };
 
   const servingSizeG = findVal([
-    /serv[i1l]ng\s*s[i1l]ze[^0-9\n]{0,20}(\d{1,3}(?:\.\d+)?)\s*g\b/i,
-    /1\s*(?:scoop|bar|packet|sachet)\s*\(?(\d{1,3}(?:\.\d+)?)\s*g\)?/i,
+    /serv[i1l]ng\s*s[i1l]ze[^0-9\n]{0,20}(\d{1,3}(?:[.,]\d+)?)\s*g\b/i,
+    /1\s*(?:scoop|bar|packet|sachet)\s*\(?(\d{1,3}(?:[.,]\d+)?)\s*g\)?/i,
   ]);
 
   const proteinG = findVal([
-    /pr[o0]te[i1l]n\s*[:\-]?\s*(\d{1,3}(?:\.\d+)?)\s*g\b/i,
-    /(\d{1,3}(?:\.\d+)?)\s*g\s*pr[o0]te[i1l]n/i,
+    /pr[o0]te[i1l]n\s*[:\-]?\s*(\d{1,3}(?:[.,]\d+)?)\s*g\b/i,
+    /(\d{1,3}(?:[.,]\d+)?)\s*g\s*pr[o0]te[i1l]n/i,
   ]);
 
   const sugarG = findVal([
-    /(?:total\s+)?[s5]ugar[s5]?\s*[:\-]?\s*(\d{1,2}(?:\.\d+)?)\s*g\b/i,
-    /added\s+[s5]ugar[s5]?\s*[:\-]?\s*(\d{1,2}(?:\.\d+)?)\s*g\b/i,
+    /(?:total\s+)?[s5]ugar[s5]?\s*[:\-]?\s*(\d{1,2}(?:[.,]\d+)?)\s*g\b/i,
+    /added\s+[s5]ugar[s5]?\s*[:\-]?\s*(\d{1,2}(?:[.,]\d+)?)\s*g\b/i,
   ]);
 
   const carbsG = findVal([
-    /(?:total\s+)?carb[o0]hydrate[s5]?\s*[:\-]?\s*(\d{1,3}(?:\.\d+)?)\s*g\b/i,
+    /(?:total\s+)?carb[o0]hydrate[s5]?\s*[:\-]?\s*(\d{1,3}(?:[.,]\d+)?)\s*g\b/i,
+    /carbs\s*[:\-]?\s*(\d{1,3}(?:[.,]\d+)?)\s*g\b/i,
   ]);
 
   const fatG = findVal([
-    /(?:total\s+)?fat\s*[:\-]?\s*(\d{1,2}(?:\.\d+)?)\s*g\b/i,
+    /(?:total\s+)?fat\s*[:\-]?\s*(\d{1,2}(?:[.,]\d+)?)\s*g\b/i,
   ]);
 
   const calories = findVal([
-    /cal[o0]r[i1l]e[s5]?\s*[:\-]?\s*(\d{2,4})\b/i,
-    /energy\s*[:\-]?\s*(\d{2,4})\s*k?cal/i,
-    /\b(\d{2,3})\s*kcal\b/i,
+    /cal[o0]r[i1l]e[s5]?\s*[:\-]?\s*(\d{2,4}(?:\.\d+)?)\s*(?:k?cal)?\b/i,
+    /energy\s*[:\-]?\s*(\d{2,4}(?:\.\d+)?)\s*k?cal/i,
+    /\b(\d{2,4})\s*kcal\b/i,
+  ]);
+
+  const caffeineMg = findVal([
+    /caffeine(?:\s+anhydrous)?\s*[:\-]?\s*(\d{2,4})\s*m?g\b/i,
+    /(\d{2,4})\s*mg\s*caffeine/i,
   ]);
 
   return {
@@ -697,6 +893,7 @@ export function extractMacrosFromOCR(rawText) {
     sugarG: sugarG ? parseFloat(sugarG) : null,
     carbsG: carbsG ? parseFloat(carbsG) : null,
     fatG: fatG ? parseFloat(fatG) : null,
-    calories: calories ? parseInt(calories, 10) : null,
+    calories: calories ? Math.round(parseFloat(calories)) : null,
+    caffeineMg: caffeineMg ? parseInt(caffeineMg, 10) : null,
   };
 }

@@ -1,0 +1,35 @@
+:root {
+  /* Core Surfaces */
+  --gs-bg: #f8fafc;
+  --gs-surface: rgba(255, 255, 255, 0.88);
+  --gs-surface-hover: #ffffff;
+  --gs-border: rgba(15, 23, 42, 0.1);
+  --gs-text: #09090b;
+  --gs-text-muted: #52525b;
+
+  /* Original GymScan Signature Accent: Electric Performance Lime (#84cc16 -> #65a30d in light) */
+  --gs-accent: #65a30d;
+  --gs-accent-bright: #a3e635;
+  --gs-accent-contrast: #09090b;
+  --gs-accent-soft: rgba(132, 204, 22, 0.14);
+
+  /* Semantic Safety Colors */
+  --gs-safe: #10b981;
+  --gs-caution: #f59e0b;
+  --gs-avoid: #f97316;
+  --gs-banned: #ef4444;
+}
+
+html.dark {
+  --gs-bg: #09090b;
+  --gs-surface: rgba(24, 24, 27, 0.72);
+  --gs-surface-hover: rgba(39, 39, 42, 0.86);
+  --gs-border: rgba(255, 255, 255, 0.09);
+  --gs-text: #fafafa;
+  --gs-text-muted: #a1a1aa;
+
+  --gs-accent: #a3e635;
+  --gs-accent-bright: #bef264;
+  --gs-accent-contrast: #09090b;
+  --gs-accent-soft: rgba(163, 230, 53, 0.14);
+}
