@@ -69,7 +69,9 @@ export function normalizeNutritionSnapshot(src = {}) {
     n?.protein
   );
   const caloriesNum = pickFirstNumber(
+    src?.calories_kcal,
     src?.calories,
+    n?.calories_kcal,
     n?.calories,
     n?.kcal
   );
@@ -247,6 +249,7 @@ export function normalizeResult(rawScan = {}) {
     personalizationAlerts,
     bannedSubstancesDetected,
     contaminationRisksDetected,
+    wadaStatus: rawScan.wadaStatus || null,
     whyThisScore,
     missingDataReasons,
     partialSummary: {
@@ -255,8 +258,11 @@ export function normalizeResult(rawScan = {}) {
     },
     nutrition: nut.display,
     nutritionPerServing: rawScan.nutritionPerServing || nut.numeric,
+    nutritionRows: Array.isArray(rawScan.nutritionRows) ? rawScan.nutritionRows : [],
     servingSize: nut.display.servingSize,
+    servingsPerContainer: rawScan.servingsPerContainer ?? null,
     calories: nut.display.calories,
+    calories_kcal: nut.numeric.calories,
     claimedProtein: nut.display.protein,
     actualProtein: rawScan.actualProtein && rawScan.actualProtein !== 'Unknown' ? rawScan.actualProtein : 'Unknown',
     carbs: nut.display.carbs,
@@ -264,6 +270,8 @@ export function normalizeResult(rawScan = {}) {
     fat: nut.display.fat,
     caffeine: nut.display.caffeine,
     hasAnyNutrition: nut.hasAnyNutrition,
+    photoType: Array.isArray(rawScan.photoType) ? rawScan.photoType : [],
+    missingParts: Array.isArray(rawScan.missingParts) ? rawScan.missingParts : [],
     ocrEngineUsed: rawScan.ocrEngineUsed || rawScan.debugInfo?.engineUsed || 'tesseract.js',
     ocrFallbackNotice: fallbackNotice,
     ocrFallbackCode: fallbackCode,

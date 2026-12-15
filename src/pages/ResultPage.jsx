@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, Suspense, lazy } from 'react';
 import { useParams, useLocation, useNavigate } from 'react-router-dom';
 import {
   ShieldAlert,
@@ -27,13 +27,15 @@ import {
 import { useStore } from '../context/StoreContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { downloadScanReportPDF, buildShareableReportUrl } from '../utils/pdfReport';
-import { STANDARD_DISCLAIMER, getScoredSupplementCatalog } from '../scan/analyzer';
+import { buildShareableReportUrl } from '../utils/shareReport';
+import { STANDARD_DISCLAIMER, findScoredCatalogProductById } from '../scan/analyzer';
+import { evaluateWadaCompliance } from '../data/bannedSubstances';
 import { normalizeResult } from '../scan/resultSchema';
 import { scoreReviewedExtraction } from '../scan/pipeline';
 import { extractProductData, mergeFrontAndBackExtraction } from '../scan/extractor';
 import { suggestSmartSwaps } from '../scan/swaps';
-import ClinicalAuditReport from '../components/ClinicalAuditReport';
+
+const ClinicalAuditReport = lazy(() => import('../components/ClinicalAuditReport'));
 import {
   Button,
   GlassCard,
@@ -43,6 +45,14 @@ import {
   EmptyState,
   SkeletonCard,
 } from '../components/ui/Primitives';
+
+function numOrNull(val) {
+  if (typeof val === 'number' && !Number.isNaN(val)) return val;
+  const str = String(val ?? '').trim();
+  if (!str || /^unknown$/i.test(str) || /^n\/?a$/i.test(str)) return null;
+  const m = str.match(/(\d+(?:\.\d+)?)/);
+  return m ? parseFloat(m[1]) : null;
+}
 
 export default function ResultPage() {
   const { id } = useParams();
@@ -55,12 +65,16 @@ export default function ResultPage() {
     toggleSavedItem,
     saveScanToHistory,
     historyHydrated,
+    apiHealth,
+    mlHealth,
+    refreshMlHealth,
   } = useStore();
   const { addToast } = useToast();
   const backPhotoInputRef = useRef(null);
 
   const [basis, setBasis] = useState('per_serving');
   const [filter, setFilter] = useState('all');
+  const [expandAllReasons, setExpandAllReasons] = useState(true);
   const [debugOpen, setDebugOpen] = useState(false);
   const [printOpen, setPrintOpen] = useState(false);
   const [editingName, setEditingName] = useState(false);
@@ -85,13 +99,14 @@ export default function ResultPage() {
     setEditDetailsOpen(false);
     setEditingName(false);
     setActionError('');
-  }, [id]);
+    refreshMlHealth?.();
+  }, [id, refreshMlHealth]);
 
   const storedScan =
     id === 'shared'
       ? location.state?.scanResult || findScanById(id)
       : findScanById(id) ||
-        getScoredSupplementCatalog().find((s) => s.id === id) ||
+        findScoredCatalogProductById(id) ||
         location.state?.scanResult;
 
   const activeRawScan = reanalyzedScan && reanalyzedScan.id === id ? reanalyzedScan : storedScan;
@@ -134,13 +149,43 @@ export default function ResultPage() {
   const isBlocked = Boolean(scan.scoreBlocked || scan.purityScore == null);
   const ingredientsAnalyzed = (scan.ingredientsList?.length || 0) > 0;
   const hasWhyBreakdown = (scan.whyThisScore?.length || 0) > 0 || ingredientsAnalyzed;
-  const showNutritionBlock = Boolean(scan.hasAnyNutrition || ingredientsAnalyzed);
+  const showNutritionBlock = Boolean(
+    scan.hasAnyNutrition || ingredientsAnalyzed || (scan.nutritionRows?.length || 0) > 0
+  );
+  const allIngItems = scan.ingredientsList || [];
+  const ingCounts = allIngItems.reduce(
+    (acc, ing) => {
+      const b = String(ing.badge || (ing.unrecognized ? 'UNRECOGNIZED' : 'SAFE')).toUpperCase();
+      if (b === 'BANNED') acc.banned += 1;
+      else if (b === 'CAUTION' || b === 'AVOID' || b === 'UNRECOGNIZED') acc.flagged += 1;
+      else acc.safe += 1;
+      return acc;
+    },
+    { safe: 0, flagged: 0, banned: 0 }
+  );
+  const proteinNumForDensity = numOrNull(scan.claimedProtein);
+  const servingNumForDensity = numOrNull(scan.servingSize);
+  const proteinDensityPct =
+    proteinNumForDensity != null && servingNumForDensity != null && servingNumForDensity > 0
+      ? Math.min(100, Math.round((proteinNumForDensity / servingNumForDensity) * 100))
+      : null;
   const effectiveName = localName !== null ? localName : scan.name;
   const effectiveNameSource = localNameSource !== null ? localNameSource : (scan.nameSource || 'Unknown');
   const isUnknownName =
     !effectiveName ||
     effectiveName === 'Unknown product' ||
     effectiveName === 'Scanned Supplement';
+  const wadaInfo =
+    scan.wadaStatus ||
+    evaluateWadaCompliance({
+      ingredients: allIngItems,
+      proprietaryBlends: scan.scanDetails?.proprietaryBlends || [],
+      bannedDetected: scan.bannedSubstancesDetected || [],
+      contaminationDetected: scan.contaminationRisksDetected || [],
+      missingBackPanel: Boolean(scan.missingBackPanel),
+      catalogMatchUsed: Boolean(scan.catalogMatchUsed),
+      rawText: scan.rawText || '',
+    });
   const currentScan = { ...scan, name: effectiveName, nameSource: effectiveNameSource };
   const isSaved = savedItems.some((s) => (s.id || s.name) === (scan.id || scan.name));
 
@@ -310,6 +355,7 @@ export default function ResultPage() {
     setPdfDownloading(true);
     setActionError('');
     try {
+      const { downloadScanReportPDF } = await import('../utils/pdfReport');
       const res = await downloadScanReportPDF(currentScan);
       addToast(`Downloaded ${res?.filename || 'PDF report'}.`, 'success');
     } catch (err) {
@@ -332,13 +378,6 @@ export default function ResultPage() {
           })
       : { triggered: false, items: [] };
 
-  const numOrNull = (val) => {
-    if (typeof val === 'number' && !Number.isNaN(val)) return val;
-    const str = String(val ?? '').trim();
-    if (!str || /^unknown$/i.test(str) || /^n\/?a$/i.test(str)) return null;
-    const m = str.match(/(\d+(?:\.\d+)?)/);
-    return m ? parseFloat(m[1]) : null;
-  };
   const servG = numOrNull(scan.servingSize);
   const canScaleTo100g = servG != null && servG > 0;
   const factor = basis === 'per_100g' && canScaleTo100g ? 100 / servG : 1;
@@ -580,7 +619,7 @@ export default function ResultPage() {
       )}
 
       {/* Main Score Header Card */}
-      <GlassCard className="p-6 sm:p-7 space-y-5">
+      <GlassCard className="p-6 sm:p-7 space-y-5 relative overflow-hidden">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
           <div className="flex items-center gap-5">
             {isBlocked ? (
@@ -663,17 +702,43 @@ export default function ResultPage() {
             </div>
           </div>
 
-          {scan.thumbnailUrl && (
-            <img
-              src={scan.thumbnailUrl}
-              alt={scan.name}
-              className="w-20 h-24 rounded-xl object-cover border border-white/15 shrink-0 hidden sm:block"
-            />
-          )}
+          <div className="flex items-center gap-4 shrink-0 self-start sm:self-center">
+            {Boolean(scan.flags?.aminoSpiking || currentScan?.flags?.aminoSpiking) && (
+              <div
+                data-testid="high-amino-spike-stamp"
+                aria-label="High Amino Spike Detected"
+                className="select-none pointer-events-none px-3.5 py-2 rounded-lg border-[3px] border-red-600/90 dark:border-red-500/90 bg-red-600/10 dark:bg-red-500/15 shadow-sm transform -rotate-6 flex flex-col items-center justify-center text-center ring-1 ring-inset ring-red-600/40"
+              >
+                <span className="text-[11px] sm:text-xs font-mono font-black tracking-[0.14em] uppercase text-red-700 dark:text-red-400 leading-tight">
+                  HIGH AMINO SPIKE
+                </span>
+                <span className="text-[8.5px] font-mono font-bold tracking-widest uppercase text-red-600/90 dark:text-red-300/90 mt-0.5 border-t border-red-500/40 pt-0.5">
+                  NITROGEN FILLER ALERT
+                </span>
+              </div>
+            )}
+            {scan.thumbnailUrl && (
+              <img
+                src={scan.thumbnailUrl}
+                alt={scan.name}
+                className="w-20 h-24 rounded-xl object-cover border border-white/15 shrink-0 hidden sm:block"
+              />
+            )}
+          </div>
         </div>
 
         {/* Action Bar */}
-        <div className="pt-4 border-t border-zinc-900/10 dark:border-white/10 flex flex-wrap items-center gap-2.5">
+        <div className="pt-4 border-t border-zinc-900/10 dark:border-white/10 flex flex-wrap items-center gap-2">
+          {!isBlocked && (
+            <Button size="sm" variant="primary" disabled={pdfDownloading} onClick={handleDownloadPdf}>
+              {pdfDownloading ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <FileDown className="w-3.5 h-3.5" />
+              )}
+              <span>{pdfDownloading ? 'Generating PDF...' : 'Download PDF'}</span>
+            </Button>
+          )}
           <Button
             size="sm"
             variant={isSaved ? 'primary' : 'secondary'}
@@ -695,20 +760,22 @@ export default function ResultPage() {
           </Button>
           <Button size="sm" variant="secondary" onClick={handleShareImage}>
             <ImageIcon className="w-3.5 h-3.5" />
-            <span>Share Image</span>
+            <span>Share Card</span>
           </Button>
           <Button size="sm" variant="secondary" onClick={handleShareLink}>
             <Share2 className="w-3.5 h-3.5" />
             <span>Copy Link</span>
           </Button>
-          <Button size="sm" variant="secondary" disabled={pdfDownloading} onClick={handleDownloadPdf}>
-            {pdfDownloading ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <FileDown className="w-3.5 h-3.5" />
-            )}
-            <span>{pdfDownloading ? 'Generating PDF...' : 'Download PDF'}</span>
-          </Button>
+          {isBlocked && (
+            <Button size="sm" variant="secondary" disabled={pdfDownloading} onClick={handleDownloadPdf}>
+              {pdfDownloading ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <FileDown className="w-3.5 h-3.5" />
+              )}
+              <span>{pdfDownloading ? 'Generating PDF...' : 'Download PDF'}</span>
+            </Button>
+          )}
           <Button size="sm" variant="secondary" onClick={() => setPrintOpen(true)}>
             <Printer className="w-3.5 h-3.5" />
             <span>Print</span>
@@ -814,6 +881,119 @@ export default function ResultPage() {
         )}
       </GlassCard>
 
+      {/* Main USP Highlight: WADA 2026 Compliance Screen */}
+      <GlassCard
+        data-testid="wada-usp-card"
+        className={`p-5 sm:p-6 border-2 space-y-4 ${
+          wadaInfo.status === 'WADA_PROHIBITED'
+            ? 'border-red-500/60 bg-red-500/10'
+            : wadaInfo.status === 'POTENTIALLY_PROHIBITED_RISK'
+            ? 'border-amber-500/50 bg-amber-500/10'
+            : wadaInfo.status === 'INGREDIENTS_UNAVAILABLE'
+            ? 'border-zinc-400/50 dark:border-white/20 bg-zinc-500/5'
+            : 'border-emerald-500/45 bg-emerald-500/10'
+        }`}
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-zinc-700 dark:text-zinc-200">
+                <ShieldCheck className="w-4 h-4 text-limebolt-500" />
+                <span>WADA 2026 Anti-Doping Screen</span>
+              </span>
+              <StatusPill
+                status={
+                  wadaInfo.status === 'WADA_PROHIBITED'
+                    ? 'BANNED'
+                    : wadaInfo.status === 'POTENTIALLY_PROHIBITED_RISK'
+                    ? 'CAUTION'
+                    : wadaInfo.status === 'INGREDIENTS_UNAVAILABLE'
+                    ? 'UNRECOGNIZED'
+                    : 'SAFE'
+                }
+              >
+                {wadaInfo.badgeLabel}
+              </StatusPill>
+            </div>
+            <h2 className="text-base sm:text-lg font-display font-bold text-zinc-950 dark:text-white">
+              {wadaInfo.headline}
+            </h2>
+            <p className="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
+              {wadaInfo.subtext}
+            </p>
+          </div>
+          <span className="px-2.5 py-1 rounded-lg bg-black/5 dark:bg-white/5 font-mono text-[10px] text-zinc-500 dark:text-zinc-400 shrink-0">
+            {wadaInfo.listVersion || 'WADA 2026 List'}
+          </span>
+        </div>
+
+        {wadaInfo.prohibitedMatches?.length > 0 && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {wadaInfo.prohibitedMatches.map((m, idx) => (
+              <div
+                key={idx}
+                className="p-3 rounded-xl bg-red-950/25 dark:bg-red-950/40 border border-red-500/40 text-xs space-y-1.5"
+              >
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <StatusPill status="BANNED">{m.name}</StatusPill>
+                  {m.wadaCode && (
+                    <span className="px-2 py-0.5 rounded bg-red-500/20 text-red-700 dark:text-red-200 font-mono text-[10px] font-bold">
+                      WADA {m.wadaCode}
+                    </span>
+                  )}
+                  {m.prohibitedScope && (
+                    <span className="text-[10px] font-mono text-red-600 dark:text-red-300">
+                      • {m.prohibitedScope}
+                    </span>
+                  )}
+                </div>
+                <p className="text-zinc-700 dark:text-red-100/90 leading-snug">{m.whyProblem}</p>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {wadaInfo.riskMatches?.length > 0 && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {wadaInfo.riskMatches.map((r, idx) => (
+              <div
+                key={idx}
+                className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs space-y-1"
+              >
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <StatusPill status="CAUTION">{r.name}</StatusPill>
+                  {r.category && (
+                    <span className="text-[10px] font-mono text-amber-700 dark:text-amber-300">
+                      {r.category}
+                    </span>
+                  )}
+                </div>
+                <p className="text-zinc-700 dark:text-zinc-200 leading-snug">{r.whyProblem}</p>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {wadaInfo.monitoringNotices?.length > 0 && (
+          <div className="p-3 rounded-xl bg-black/5 dark:bg-white/[0.04] border border-zinc-900/10 dark:border-white/10 space-y-1.5 text-xs">
+            <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+              WADA 2026 Monitoring Program &amp; Exceptions (Not Prohibited)
+            </p>
+            <ul className="space-y-1 text-zinc-600 dark:text-zinc-300">
+              {wadaInfo.monitoringNotices.map((mon, idx) => (
+                <li key={idx}>
+                  <strong className="text-zinc-900 dark:text-white">{mon.name}</strong> ({mon.wadaStatus}): {mon.note}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        <p className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400">
+          {wadaInfo.disclaimer || STANDARD_DISCLAIMER}
+        </p>
+      </GlassCard>
+
       {/* Contamination Risk Warning (yellow/amber banner when contamination-risk botanicals/claims detected) */}
       {scan.contaminationRisksDetected?.length > 0 && (
         <GlassCard className="p-4 border border-amber-500/45 bg-amber-500/10 space-y-2">
@@ -830,6 +1010,127 @@ export default function ResultPage() {
             ))}
           </div>
         </GlassCard>
+      )}
+
+      {/* 4-Card Clinical Audit KPI Strip */}
+      {(ingredientsAnalyzed || scan.hasAnyNutrition || !isBlocked) && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <GlassCard className="p-4 space-y-1.5">
+            <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">
+              Ingredients Audited
+            </span>
+            <div className="text-xl font-display font-bold text-zinc-950 dark:text-white">
+              {allIngItems.length}
+            </div>
+            <div className="flex flex-wrap gap-1 text-[10px] font-mono">
+              <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-300">
+                {ingCounts.safe} Safe
+              </span>
+              {ingCounts.flagged > 0 && (
+                <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-300">
+                  {ingCounts.flagged} Flagged
+                </span>
+              )}
+              {ingCounts.banned > 0 && (
+                <span className="px-1.5 py-0.5 rounded bg-red-500/15 text-red-600 dark:text-red-300">
+                  {ingCounts.banned} Banned
+                </span>
+              )}
+            </div>
+          </GlassCard>
+
+          <GlassCard className="p-4 space-y-1.5">
+            <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">
+              Protein Integrity
+            </span>
+            <div className="text-xl font-display font-bold text-zinc-950 dark:text-white">
+              {scan.claimedProtein || 'Unknown'}
+            </div>
+            <p className={`text-[11px] font-mono ${scan.flags?.aminoSpiking ? 'text-red-500 font-semibold' : 'text-emerald-600 dark:text-emerald-400'}`}>
+              {scan.flags?.aminoSpiking
+                ? `Spiking risk (${scan.actualProtein || 'diluted'})`
+                : scan.actualProtein && scan.actualProtein !== 'Unknown'
+                ? scan.actualProtein
+                : 'No spiking pattern detected'}
+            </p>
+          </GlassCard>
+
+          <GlassCard className="p-4 space-y-1.5">
+            <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">
+              WADA 2026 Screen
+            </span>
+            <div
+              className={`text-xl font-display font-bold ${
+                wadaInfo.status === 'WADA_PROHIBITED'
+                  ? 'text-red-500'
+                  : wadaInfo.status === 'INGREDIENTS_UNAVAILABLE' || wadaInfo.status === 'POTENTIALLY_PROHIBITED_RISK'
+                  ? 'text-amber-500'
+                  : 'text-emerald-600 dark:text-emerald-400'
+              }`}
+            >
+              {wadaInfo.status === 'WADA_PROHIBITED'
+                ? `${wadaInfo.prohibitedMatches?.length || 1} Banned`
+                : wadaInfo.status === 'INGREDIENTS_UNAVAILABLE'
+                ? 'Unverified'
+                : wadaInfo.status === 'POTENTIALLY_PROHIBITED_RISK'
+                ? 'Caution'
+                : 'No Bans Found'}
+            </div>
+            <p className="text-[11px] font-mono text-zinc-500">
+              {wadaInfo.status === 'INGREDIENTS_UNAVAILABLE'
+                ? 'Ingredients unavailable'
+                : wadaInfo.status === 'POTENTIALLY_PROHIBITED_RISK'
+                ? `${wadaInfo.riskMatches?.length || 1} risk flag(s)`
+                : wadaInfo.status === 'WADA_PROHIBITED'
+                ? 'WADA 2026 Prohibited'
+                : '0 prohibited compounds'}
+            </p>
+          </GlassCard>
+
+          <GlassCard className="p-4 space-y-1.5">
+            <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">
+              Nutrition &amp; Sweeteners
+            </span>
+            <div className="text-xl font-display font-bold text-zinc-950 dark:text-white">
+              {scan.sugar && scan.sugar !== 'Unknown' ? `${scan.sugar} Sugar` : 'Unknown'}
+            </div>
+            <p className="text-[11px] font-mono text-zinc-500">
+              {proteinDensityPct != null
+                ? `${proteinDensityPct}% protein density`
+                : `${scan.flags?.fillerCount || 0} cautions / fillers`}
+            </p>
+          </GlassCard>
+        </div>
+      )}
+
+      {/* Allergens & Printed Warnings Card */}
+      {((scan.allergens?.length || 0) > 0 || (scan.warnings?.length || 0) > 0) && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {scan.allergens?.length > 0 && (
+            <GlassCard className="p-4 border border-amber-500/35 bg-amber-500/5 space-y-2">
+              <span className="text-[10px] font-mono uppercase tracking-wider text-amber-600 dark:text-amber-300 font-bold">
+                Allergens Disclosed on Pack
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {scan.allergens.map((al, i) => (
+                  <StatusPill key={i} status="CAUTION">{al}</StatusPill>
+                ))}
+              </div>
+            </GlassCard>
+          )}
+          {scan.warnings?.length > 0 && (
+            <GlassCard className="p-4 border border-zinc-900/10 dark:border-white/10 space-y-2">
+              <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 font-bold">
+                Printed Advisory Warnings
+              </span>
+              <ul className="space-y-1 text-xs text-zinc-700 dark:text-zinc-300">
+                {scan.warnings.map((w, i) => (
+                  <li key={i}>• {w}</li>
+                ))}
+              </ul>
+            </GlassCard>
+          )}
+        </div>
       )}
 
       {/* Alerts: Profile Warnings, Combination Stacking & Claims */}
@@ -931,6 +1232,9 @@ export default function ResultPage() {
               <div className="divide-y divide-zinc-900/10 dark:divide-white/10 text-xs">
                 {[
                   ['Serving Size', scan.servingSize || 'Unknown'],
+                  ...(scan.servingsPerContainer != null
+                    ? [['Servings / Pack', String(scan.servingsPerContainer)]]
+                    : []),
                   ['Calories', fmtMacro(scan.calories, ' kcal')],
                   ['Protein', fmtMacro(scan.claimedProtein)],
                   ['Total Carbs', fmtMacro(scan.carbs)],
@@ -944,6 +1248,41 @@ export default function ResultPage() {
                   </div>
                 ))}
               </div>
+
+              {proteinDensityPct != null && (
+                <div className="pt-2 space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px] font-mono">
+                    <span className="text-zinc-500">Protein per Scoop Ratio</span>
+                    <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                      {proteinDensityPct}%
+                    </span>
+                  </div>
+                  <div className="h-2 rounded-full bg-zinc-200 dark:bg-white/10 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-lime-400"
+                      style={{ width: `${proteinDensityPct}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {Array.isArray(scan.nutritionRows) && scan.nutritionRows.length > 0 && (
+                <div className="pt-3 border-t border-zinc-900/10 dark:border-white/10 space-y-1.5">
+                  <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">
+                    Additional Panel Rows Read ({scan.nutritionRows.length})
+                  </span>
+                  <div className="divide-y divide-zinc-900/5 dark:divide-white/5 text-[11px] max-h-44 overflow-y-auto">
+                    {scan.nutritionRows.map((row, idx) => (
+                      <div key={idx} className="py-1.5 flex items-center justify-between gap-2">
+                        <span className="text-zinc-600 dark:text-zinc-400 truncate">{row.nutrient}</span>
+                        <span className="font-mono text-zinc-900 dark:text-zinc-200 shrink-0">
+                          {row.amount != null ? `${row.amount}${row.unit || ''}` : row.unit || 'Listed'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </GlassCard>
           )}
 
@@ -984,15 +1323,20 @@ export default function ResultPage() {
       {(scan.ingredientsList?.length || 0) > 0 && (
         <GlassCard className="p-5 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h3 className="text-base font-display font-bold text-zinc-950 dark:text-white">
-              Extracted Ingredients ({scan.ingredientsList?.length || 0})
-            </h3>
-            <div className="flex gap-1.5 text-[11px] font-mono">
+            <div>
+              <h3 className="text-base font-display font-bold text-zinc-950 dark:text-white">
+                Ingredient Assay Breakdown ({scan.ingredientsList?.length || 0})
+              </h3>
+              <p className="text-xs text-zinc-500">
+                Each printed ingredient screened against dictionary roles, WADA bans, and spiking markers.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
               {[
-                ['all', 'All'],
-                ['safe', 'Safe'],
-                ['flagged', 'Caution / Avoid'],
-                ['banned', 'Banned'],
+                ['all', `All (${allIngItems.length})`],
+                ['safe', `Safe (${ingCounts.safe})`],
+                ['flagged', `Caution / Avoid (${ingCounts.flagged})`],
+                ['banned', `Banned (${ingCounts.banned})`],
               ].map(([val, lbl]) => (
                 <button
                   key={val}
@@ -1005,6 +1349,13 @@ export default function ResultPage() {
                   {lbl}
                 </button>
               ))}
+              <button
+                type="button"
+                onClick={() => setExpandAllReasons((v) => !v)}
+                className="px-2.5 py-1 rounded-lg gs-glass text-zinc-500 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
+              >
+                {expandAllReasons ? 'Compact' : 'Show Reasons'}
+              </button>
             </div>
           </div>
 
@@ -1022,6 +1373,7 @@ export default function ResultPage() {
                   status={ing.badge || (ing.mlClass === 'banned_wada' ? 'BANNED' : ing.mlClass === 'harmful' ? 'AVOID' : ing.mlClass === 'neutral' ? 'CAUTION' : 'SAFE')}
                   unrecognized={ing.unrecognized}
                   reason={ing.reason}
+                  defaultExpanded={expandAllReasons}
                 />
               ))
             )}
@@ -1074,7 +1426,10 @@ export default function ResultPage() {
       <GlassCard className="overflow-hidden">
         <button
           type="button"
-          onClick={() => setDebugOpen((v) => !v)}
+          onClick={() => setDebugOpen((v) => {
+            if (!v && !mlHealth?.online) refreshMlHealth?.();
+            return !v;
+          })}
           className="w-full p-4 flex items-center justify-between text-xs font-semibold text-zinc-800 dark:text-zinc-200 cursor-pointer"
         >
           <span className="flex items-center gap-2">
@@ -1085,11 +1440,38 @@ export default function ResultPage() {
         </button>
         {debugOpen && (
           <div className="p-4 pt-0 space-y-3 border-t border-zinc-900/10 dark:border-white/10 text-xs">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 pt-3 font-mono text-[11px]">
+            <div className="flex flex-wrap items-center gap-2 pt-3">
+              <span
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-mono text-[11px] border ${
+                  apiHealth?.online
+                    ? 'bg-emerald-500/10 border-emerald-500/35 text-emerald-600 dark:text-emerald-300'
+                    : 'bg-rose-500/10 border-rose-500/35 text-rose-600 dark:text-rose-300'
+                }`}
+              >
+                <span
+                  className={`w-2 h-2 rounded-full ${apiHealth?.online ? 'bg-emerald-500' : 'bg-rose-500'}`}
+                />
+                API (/api/health): {apiHealth?.online ? 'Online' : 'Offline'}
+              </span>
+              <span
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-mono text-[11px] border ${
+                  mlHealth?.online
+                    ? 'bg-emerald-500/10 border-emerald-500/35 text-emerald-600 dark:text-emerald-300'
+                    : 'bg-amber-500/10 border-amber-500/35 text-amber-600 dark:text-amber-300'
+                }`}
+              >
+                <span
+                  className={`w-2 h-2 rounded-full ${mlHealth?.online ? 'bg-emerald-500' : 'bg-amber-500'}`}
+                />
+                ML Service: {scan.mlPowered ? 'Online (ML Scorer Used)' : mlHealth?.online ? 'Online' : 'Fallback Scorer'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 font-mono text-[11px]">
               <div className="p-3 rounded-xl bg-zinc-900/5 dark:bg-white/5">
                 Engine: {scan.debugInfo?.engineUsed || scan.ocrEngineUsed || 'tesseract.js'}
-                {(scan.debugInfo?.modelUsed || scan.ocrMeta?.modelUsed)
-                  ? ` (Model: ${scan.debugInfo?.modelUsed || scan.ocrMeta?.modelUsed})`
+                {(scan.debugInfo?.chosenModel || scan.debugInfo?.modelUsed || scan.ocrMeta?.modelUsed || apiHealth?.chosenModel)
+                  ? ` (Model: ${scan.debugInfo?.chosenModel || scan.debugInfo?.modelUsed || scan.ocrMeta?.modelUsed || apiHealth?.chosenModel})`
                   : ''}
               </div>
               <div className="p-3 rounded-xl bg-zinc-900/5 dark:bg-white/5">
@@ -1108,13 +1490,30 @@ export default function ResultPage() {
             {(scan.ocrFallbackNotice ||
               scan.ocrFallbackCode ||
               scan.debugInfo?.rawExtractionJson?.fallbackReason ||
-              scan.debugInfo?.rawExtractionJson?.fallbackErrorCode) && (
-              <div className="p-3 rounded-xl bg-zinc-900/5 dark:bg-white/5 font-mono text-[11px] text-zinc-600 dark:text-zinc-300">
-                Fallback note:{' '}
-                {scan.ocrFallbackNotice ||
-                  scan.debugInfo?.rawExtractionJson?.fallbackReason ||
+              scan.debugInfo?.rawExtractionJson?.fallbackErrorCode ||
+              apiHealth?.geminiTest) && (
+              <div className="space-y-1.5">
+                {(scan.ocrFallbackNotice ||
                   scan.ocrFallbackCode ||
-                  scan.debugInfo?.rawExtractionJson?.fallbackErrorCode}
+                  scan.debugInfo?.rawExtractionJson?.fallbackReason ||
+                  scan.debugInfo?.rawExtractionJson?.fallbackErrorCode ||
+                  scan.debugInfo?.rawExtractionJson?.lookupFailureReason) && (
+                  <div className="p-3 rounded-xl bg-zinc-900/5 dark:bg-white/5 font-mono text-[11px] text-zinc-600 dark:text-zinc-300">
+                    Fallback reason:{' '}
+                    {scan.ocrFallbackNotice ||
+                      scan.debugInfo?.rawExtractionJson?.fallbackReason ||
+                      scan.debugInfo?.rawExtractionJson?.lookupFailureReason ||
+                      scan.ocrFallbackCode ||
+                      scan.debugInfo?.rawExtractionJson?.fallbackErrorCode}
+                  </div>
+                )}
+                {apiHealth?.geminiTest && (
+                  <div className="p-3 rounded-xl bg-zinc-900/5 dark:bg-white/5 font-mono text-[11px] text-zinc-600 dark:text-zinc-300">
+                    Gemini smoke test (/api/scan/gemini-test): ok={String(apiHealth.geminiTest.ok)} | model=
+                    {apiHealth.geminiTest.model || 'none'} | latency={apiHealth.geminiTest.latencyMs}ms | reason=
+                    {apiHealth.geminiTest.reason}
+                  </div>
+                )}
               </div>
             )}
             <div className="p-3 rounded-xl bg-zinc-900/5 dark:bg-white/5 font-mono text-[11px]">
@@ -1129,12 +1528,16 @@ export default function ResultPage() {
 
       <p className="text-center text-xs text-zinc-500">{scan.disclaimer || STANDARD_DISCLAIMER}</p>
 
-      <ClinicalAuditReport
-        isOpen={printOpen}
-        onClose={() => setPrintOpen(false)}
-        scanResult={currentScan}
-        userEmail={user?.email || null}
-      />
+      {printOpen && (
+        <Suspense fallback={null}>
+          <ClinicalAuditReport
+            isOpen={printOpen}
+            onClose={() => setPrintOpen(false)}
+            scanResult={currentScan}
+            userEmail={user?.email || null}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

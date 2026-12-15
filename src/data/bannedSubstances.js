@@ -9,9 +9,71 @@
  */
 
 export const BANNED_LIST_DISCLAIMER =
-  "Informational only, not medical or legal advice. Check the official WADA list and your sport's anti-doping body.";
+  "Informational only, not medical or legal advice. Check the official 2026 WADA Prohibited List (effective 1 Jan 2026) and your sport's anti-doping body.";
+
+export const WADA_2026_METADATA = {
+  version: 'WADA 2026 Prohibited List',
+  effectiveDate: '1 January 2026',
+  source: 'World Anti-Doping Code International Standard — The 2026 Prohibited List',
+};
+
+// Substances in the 2026 WADA Monitoring Program or explicit exceptions (NOT prohibited in 2026)
+export const WADA_2026_MONITORING_SUBSTANCES = [
+  {
+    name: 'Caffeine',
+    synonyms: ['caffeine', 'caffeine anhydrous', 'natural caffeine', 'dicaffeine malate', 'guarana', 'green coffee extract'],
+    wadaStatus: '2026 Monitoring Program (Not Prohibited)',
+    note: 'Included in the WADA 2026 Monitoring Program to track patterns of use; NOT a Prohibited Substance.',
+  },
+  {
+    name: 'Synephrine',
+    synonyms: ['synephrine', 'p-synephrine', 'bitter orange extract', 'citrus aurantium'],
+    wadaStatus: '2026 Monitoring Program (Not Prohibited — Cross-Contamination Caution)',
+    note: 'Included in the WADA 2026 Monitoring Program (not prohibited in 2026), though botanical citrus aurantium extracts can carry cross-contamination risk with prohibited octopamine or oxilofrine.',
+  },
+  {
+    name: 'Cannabidiol (CBD)',
+    synonyms: ['cannabidiol', 'cbd', 'cbd isolate'],
+    wadaStatus: 'S8 Exception (Not Prohibited — Contamination Risk)',
+    note: 'Pure cannabidiol (CBD) is explicitly excluded from WADA S8 Cannabinoids, but non-certified CBD extracts may contain prohibited trace THC.',
+  },
+];
 
 export const BANNED_SUBSTANCES = [
+  // --- S0 NON-APPROVED SUBSTANCES (Prohibited At All Times) ---
+  {
+    name: 'BPC-157',
+    synonyms: ['bpc-157', 'bpc 157', 'bpc157', 'body protection compound 157', 'bepecin'],
+    wadaCode: 'S0',
+    prohibitedScope: 'At All Times (In- & Out-of-Competition)',
+    specifiedStatus: 'Specified Substance',
+    category: 'WADA S0 Non-Approved Substance',
+    severity: 'banned',
+    whyProblem:
+      'Unapproved experimental peptide expressly named in WADA 2026 Section S0; prohibited at all times with no human regulatory approval.',
+  },
+  {
+    name: '2,4-Dinitrophenol (DNP)',
+    synonyms: ['dnp', '2,4-dinitrophenol', '2 4 dinitrophenol', 'dinitrophenol'],
+    wadaCode: 'S0',
+    prohibitedScope: 'At All Times (In- & Out-of-Competition)',
+    specifiedStatus: 'Specified Substance',
+    category: 'WADA S0 Non-Approved Substance',
+    severity: 'banned',
+    whyProblem:
+      'Expressly listed in WADA 2026 S0; lethal metabolic uncoupler causing fatal hyperthermia and organ failure.',
+  },
+  {
+    name: 'S0 Non-Approved Experimental Compounds (S-107 / ARM210 / Troponin Activators)',
+    synonyms: ['s-107', 's48168', 'arm210', 'reldesemtiv', 'tirasemtiv', 'picamilon', 'phenibut', 'tianeptine'],
+    wadaCode: 'S0',
+    prohibitedScope: 'At All Times (In- & Out-of-Competition)',
+    specifiedStatus: 'Specified Substance',
+    category: 'WADA S0 Non-Approved Substance',
+    severity: 'banned',
+    whyProblem:
+      'Unapproved pharmacological agents under S0 without current human health-authority therapeutic approval.',
+  },
   // --- S6 PROHIBITED STIMULANTS ---
   {
     name: 'DMAA (1,3-Dimethylamylamine)',
@@ -376,6 +438,99 @@ export const BANNED_SUBSTANCES = [
     whyProblem:
       'Marketed as an IGF-1 source; WADA warns athletes that contaminated deer antler batches can trigger S2 doping violations.',
   },
+  {
+    name: 'Ecdysterone / Turkesterone (Unverified Botanical Anabolics)',
+    synonyms: ['ecdysterone', '20-hydroxyecdysone', 'turkesterone', 'ajuga turkestanica'],
+    category: 'Contamination / Athletic Watchlist Caution',
+    severity: 'contamination_risk',
+    whyProblem:
+      'Potentially adulterated or inaccurately labeled plant ecdysteroids under ongoing sports-nutrition scrutiny; not prohibited individually unless spiked.',
+  },
+
+  // --- ADDITIONAL WADA 2026 S2 / S4 / S7 / S8 / S9 / P1 CLASSES ---
+  {
+    name: 'AOD-9604 / CJC-1295 / TB-500 / Growth Hormone Peptides',
+    synonyms: [
+      'aod-9604',
+      'aod9604',
+      'hgh 176-191',
+      'cjc-1295',
+      'cjc-1293',
+      'sermorelin',
+      'tesamorelin',
+      'ipamorelin',
+      'hexarelin',
+      'ghrp-2',
+      'ghrp-6',
+      'pralmorelin',
+      'tb-500',
+      'thymosin beta-4',
+      'igf-1',
+      'mecasermin',
+    ],
+    wadaCode: 'S2',
+    prohibitedScope: 'At All Times (In- & Out-of-Competition)',
+    specifiedStatus: 'Non-Specified Substance',
+    category: 'WADA S2 Peptide Hormones, Growth Factors & Mimetics',
+    severity: 'banned',
+    whyProblem:
+      'Prohibited at all times under WADA 2026 Section S2 (Peptide Hormones, Growth Factors, Related Substances, and Mimetics).',
+  },
+  {
+    name: 'Meldonium / AICAR / BAM15 / MOTS-c / Trimetazidine',
+    synonyms: ['meldonium', 'mildronate', 'aicar', 'bam15', 'mots-c', 'trimetazidine', 'follistatin', 'ace-031', '6-oxo'],
+    wadaCode: 'S4.4',
+    prohibitedScope: 'At All Times (In- & Out-of-Competition)',
+    specifiedStatus: 'Non-Specified Substance',
+    category: 'WADA S4 Metabolic & Hormone Modulator',
+    severity: 'banned',
+    whyProblem:
+      'Explicitly prohibited metabolic modulator under WADA 2026 Section S4.',
+  },
+  {
+    name: 'THC / Cannabis Extracts',
+    synonyms: ['thc', 'tetrahydrocannabinol', 'delta-9-thc', 'delta-8-thc', 'cannabis extract', 'marijuana', 'hashish'],
+    wadaCode: 'S8',
+    prohibitedScope: 'In-Competition Only',
+    specifiedStatus: 'Specified Substance (Substance of Abuse)',
+    category: 'WADA S8 Cannabinoids',
+    severity: 'banned',
+    whyProblem:
+      'Prohibited In-Competition under WADA 2026 Section S8 (pure Cannabidiol/CBD is excepted, but cannabis/THC extracts trigger doping violations).',
+  },
+  {
+    name: 'Tramadol / Prohibited Narcotics',
+    synonyms: ['tramadol', 'morphine', 'oxycodone', 'hydrocodone', 'fentanyl', 'buprenorphine', 'methadone', 'diamorphine'],
+    wadaCode: 'S7',
+    prohibitedScope: 'In-Competition Only',
+    specifiedStatus: 'Specified Substance',
+    category: 'WADA S7 Prohibited Narcotic',
+    severity: 'banned',
+    whyProblem:
+      'Tramadol and listed opioids are prohibited In-Competition under WADA 2026 Section S7.',
+  },
+  {
+    name: 'Oral / Injectable Glucocorticoids',
+    synonyms: ['prednisone', 'prednisolone', 'dexamethasone', 'methylprednisolone', 'betamethasone', 'hydrocortisone', 'cortisone'],
+    wadaCode: 'S9',
+    prohibitedScope: 'In-Competition Only (Oral/Injectable/Rectal)',
+    specifiedStatus: 'Specified Substance',
+    category: 'WADA S9 Glucocorticoids',
+    severity: 'banned',
+    whyProblem:
+      'Prohibited In-Competition when administered orally, by injection, or rectally under WADA 2026 Section S9.',
+  },
+  {
+    name: 'Beta-Blockers (Sport-Specific Prohibition)',
+    synonyms: ['propranolol', 'atenolol', 'metoprolol', 'bisoprolol', 'carvedilol', 'nadolol', 'nebivolol', 'sotalol'],
+    wadaCode: 'P1',
+    prohibitedScope: 'Particular Sports (Archery, Shooting, Golf, Motorsport, etc.)',
+    specifiedStatus: 'Specified Substance',
+    category: 'WADA P1 Beta-Blockers',
+    severity: 'banned',
+    whyProblem:
+      'Prohibited in particular precision and motorsport disciplines under WADA 2026 Section P1.',
+  },
 ];
 
 // Label-level regulatory / adulteration warning phrases (caught via substring / fuzzy scan on full OCR text)
@@ -512,7 +667,15 @@ export function scanTextForBannedAndContamination(rawText, tokens = []) {
   const contaminationDetected = [];
   const seenNames = new Set();
 
-  for (const tok of tokens) {
+  const candidateTokens =
+    Array.isArray(tokens) && tokens.length > 0
+      ? tokens
+      : String(rawText || '')
+          .split(/[,;\n()[\]|•]+/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+
+  for (const tok of candidateTokens) {
     const hit = matchBannedOrContamination(tok, 0.85);
     if (!hit || seenNames.has(hit.name)) continue;
     seenNames.add(hit.name);
@@ -520,6 +683,19 @@ export function scanTextForBannedAndContamination(rawText, tokens = []) {
       name: hit.name,
       matchedToken: tok,
       category: hit.category,
+      wadaCode: hit.wadaCode || (hit.category?.match(/\b(S\d(?:\.\d)?|P1)\b/)?.[1] || null),
+      prohibitedScope:
+        hit.prohibitedScope ||
+        (/\bS[6789]\b/.test(hit.category || '')
+          ? 'In-Competition Only'
+          : /\bP1\b/.test(hit.category || '')
+          ? 'Particular Sports'
+          : 'At All Times (In- & Out-of-Competition)'),
+      specifiedStatus:
+        hit.specifiedStatus ||
+        (/\b(S1|S2|S4\.3|S4\.4|S6\.A)\b/.test(hit.category || '')
+          ? 'Non-Specified Substance'
+          : 'Specified Substance'),
       severity: hit.severity,
       whyProblem: hit.whyProblem,
       similarity: hit.similarity,
@@ -540,6 +716,9 @@ export function scanTextForBannedAndContamination(rawText, tokens = []) {
         name: warn.label,
         matchedToken: warn.label,
         category: 'Label Regulatory Warning',
+        wadaCode: null,
+        prohibitedScope: 'Cross-Contamination Risk',
+        specifiedStatus: null,
         severity: 'contamination_risk',
         whyProblem: warn.whyProblem,
         similarity: 1.0,
@@ -550,6 +729,130 @@ export function scanTextForBannedAndContamination(rawText, tokens = []) {
   return {
     bannedDetected,
     contaminationDetected,
+    disclaimer: BANNED_LIST_DISCLAIMER,
+  };
+}
+
+/**
+ * Computes the structured 4-state WADA 2026 Compliance Assessment (Main GymScan USP):
+ *  - WADA_PROHIBITED: Explicit WADA S0-S9 / P1 substance detected
+ *  - POTENTIALLY_PROHIBITED_RISK: Contamination risk, hidden proprietary blend, or 2026 Monitoring Program stimulant
+ *  - INGREDIENTS_UNAVAILABLE: No verified ingredient list available — NEVER assumes WADA clean
+ *  - NO_WADA_PROHIBITED_DETECTED: Disclosed ingredients screened clean against WADA 2026 reference list
+ */
+export function evaluateWadaCompliance({
+  ingredients = [],
+  proprietaryBlends = [],
+  bannedDetected = [],
+  contaminationDetected = [],
+  missingBackPanel = false,
+  catalogMatchUsed = false,
+  rawText = '',
+} = {}) {
+  const ingCount = Array.isArray(ingredients) ? ingredients.filter((i) => String(i || '').trim()).length : 0;
+  const hasProhibited = Array.isArray(bannedDetected) && bannedDetected.length > 0;
+  const monitoringNotices = [];
+
+  const textPool = [
+    rawText,
+    ...(Array.isArray(ingredients) ? ingredients.map((i) => (typeof i === 'string' ? i : i?.raw || i?.name || '')) : []),
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+
+  for (const mon of WADA_2026_MONITORING_SUBSTANCES) {
+    const matched = mon.synonyms.some((syn) => new RegExp(`\\b${syn.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(textPool));
+    if (matched) {
+      monitoringNotices.push({
+        name: mon.name,
+        wadaStatus: mon.wadaStatus,
+        note: mon.note,
+      });
+    }
+  }
+
+  const hasHiddenBlends = Array.isArray(proprietaryBlends) && proprietaryBlends.some((b) => !b?.totalAmount);
+  const hasContam = Array.isArray(contaminationDetected) && contaminationDetected.length > 0;
+
+  if (hasProhibited) {
+    return {
+      status: 'WADA_PROHIBITED',
+      badgeLabel: 'WADA PROHIBITED DETECTED',
+      headline: `${bannedDetected.length} WADA 2026 prohibited substance(s) found on label`,
+      subtext:
+        'Do not consume if subject to anti-doping testing. Listed compounds violate the 2026 WADA Prohibited List.',
+      prohibitedMatches: bannedDetected,
+      riskMatches: contaminationDetected,
+      monitoringNotices,
+      ingredientsUnavailable: false,
+      listVersion: `${WADA_2026_METADATA.version} (${WADA_2026_METADATA.effectiveDate})`,
+      disclaimer: BANNED_LIST_DISCLAIMER,
+    };
+  }
+
+  if (ingCount === 0 || (missingBackPanel && ingCount === 0)) {
+    return {
+      status: 'INGREDIENTS_UNAVAILABLE',
+      badgeLabel: 'WADA UNVERIFIED — NO INGREDIENTS READ',
+      headline: 'WADA status cannot be verified without an ingredient list',
+      subtext:
+        'No ingredients were extracted from this photo. GymScan never assumes a product is WADA clean when ingredients are unavailable.',
+      prohibitedMatches: [],
+      riskMatches: [],
+      monitoringNotices,
+      ingredientsUnavailable: true,
+      listVersion: `${WADA_2026_METADATA.version} (${WADA_2026_METADATA.effectiveDate})`,
+      disclaimer: BANNED_LIST_DISCLAIMER,
+    };
+  }
+
+  if (hasContam || hasHiddenBlends) {
+    const riskReasons = [
+      ...contaminationDetected,
+      ...(hasHiddenBlends
+        ? [
+            {
+              name: 'Undisclosed Proprietary Blend Doses',
+              category: 'Potentially Prohibited / Hidden-Dose Risk',
+              prohibitedScope: 'Requires Batch Verification',
+              whyProblem:
+                'Proprietary blends hide exact ingredient milligram amounts and can mask stimulant or herbal adulteration risks.',
+            },
+          ]
+        : []),
+    ];
+    return {
+      status: 'POTENTIALLY_PROHIBITED_RISK',
+      badgeLabel: 'POTENTIAL RISK / CAUTION FOR TESTED ATHLETES',
+      headline: 'Contains watchlist, cross-contamination, or hidden-blend risks',
+      subtext:
+        'No explicit WADA S0–S9 ban matched directly, but botanical adulteration risk, regulatory warnings, or undisclosed blend amounts require batch-level verification (Informed-Sport / NSF).',
+      prohibitedMatches: [],
+      riskMatches: riskReasons,
+      monitoringNotices,
+      ingredientsUnavailable: false,
+      listVersion: `${WADA_2026_METADATA.version} (${WADA_2026_METADATA.effectiveDate})`,
+      disclaimer: BANNED_LIST_DISCLAIMER,
+    };
+  }
+
+  return {
+    status: 'NO_WADA_PROHIBITED_DETECTED',
+    badgeLabel: catalogMatchUsed
+      ? 'NO WADA BANS ON REFERENCE LABEL (VERIFY BATCH)'
+      : 'NO WADA 2026 PROHIBITED SUBSTANCES FOUND',
+    headline: catalogMatchUsed
+      ? 'Reference formulation contains no WADA 2026 prohibited ingredients'
+      : 'No WADA 2026 prohibited substances detected in disclosed ingredients',
+    subtext: catalogMatchUsed
+      ? 'Screened against the matched product formulation. Tested athletes should still upload the physical tub back panel or verify Informed-Sport/NSF certification.'
+      : 'All disclosed ingredients screened negative against WADA 2026 S0–S9 & P1 lists. Always confirm batch-specific anti-doping certification.',
+    prohibitedMatches: [],
+    riskMatches: [],
+    monitoringNotices,
+    ingredientsUnavailable: false,
+    listVersion: `${WADA_2026_METADATA.version} (${WADA_2026_METADATA.effectiveDate})`,
     disclaimer: BANNED_LIST_DISCLAIMER,
   };
 }

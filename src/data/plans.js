@@ -29,8 +29,8 @@ export const PLANS = {
     id: 'pro_monthly',
     name: 'Pro Athlete',
     badge: 'MOST POPULAR',
-    priceDisplay: '₹199',
-    amountPaise: 19900,
+    priceDisplay: '₹99',
+    amountPaise: 9900,
     currency: 'INR',
     periodLabel: '/ month',
     billingCycle: 'monthly',
@@ -51,9 +51,9 @@ export const PLANS = {
   premium_yearly: {
     id: 'premium_yearly',
     name: 'Premium Elite',
-    badge: 'YEARLY • SAVE 37%',
-    priceDisplay: '₹1,499',
-    amountPaise: 149900,
+    badge: 'YEARLY • SAVE 75%',
+    priceDisplay: '₹299',
+    amountPaise: 29900,
     currency: 'INR',
     periodLabel: '/ year',
     billingCycle: 'yearly',
@@ -75,7 +75,7 @@ export const PLANS = {
 export const PLAN_LIST = [PLANS.free, PLANS.pro_monthly, PLANS.premium_yearly];
 
 /**
- * Formats an amount in paise (e.g. 19900) into a readable INR currency string.
+ * Formats an amount in paise (e.g. 9900) into a readable INR currency string.
  */
 export function formatInrFromPaise(amountPaise, currency = 'INR') {
   const value = Number(amountPaise || 0) / 100;

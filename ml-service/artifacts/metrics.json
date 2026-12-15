@@ -1,28 +1,37 @@
 {
   "ingredient_classifier": {
-    "selected_model": "LinearSVM_Calibrated",
-    "dataset_rows": 303,
-    "train_rows": 242,
-    "test_rows": 61,
+    "selected_model": "LogisticRegression",
+    "dataset_rows": 522,
+    "train_rows": 417,
+    "test_rows": 105,
     "candidates": {
       "LogisticRegression": {
-        "accuracy": 0.7705,
-        "precision_macro": 0.7667,
-        "recall_macro": 0.7719,
-        "f1_macro": 0.7677
+        "cv_accuracy": 0.707,
+        "cv_f1_macro": 0.7018,
+        "cv_f1_std": 0.021,
+        "accuracy": 0.6952,
+        "precision_macro": 0.6903,
+        "recall_macro": 0.6882,
+        "f1_macro": 0.6869
       },
       "LinearSVM_Calibrated": {
-        "accuracy": 0.7869,
-        "precision_macro": 0.784,
-        "recall_macro": 0.7858,
-        "f1_macro": 0.7824
+        "cv_accuracy": 0.707,
+        "cv_f1_macro": 0.6991,
+        "cv_f1_std": 0.0195,
+        "accuracy": 0.6857,
+        "precision_macro": 0.6815,
+        "recall_macro": 0.6774,
+        "f1_macro": 0.6756
       }
     },
     "holdout_metrics": {
-      "accuracy": 0.7869,
-      "precision_macro": 0.784,
-      "recall_macro": 0.7858,
-      "f1_macro": 0.7824
+      "cv_accuracy": 0.707,
+      "cv_f1_macro": 0.7018,
+      "cv_f1_std": 0.021,
+      "accuracy": 0.6952,
+      "precision_macro": 0.6903,
+      "recall_macro": 0.6882,
+      "f1_macro": 0.6869
     },
     "confusion_matrix_labels": [
       "beneficial",
@@ -32,102 +41,113 @@
     ],
     "confusion_matrix": [
       [
-        11,
+        21,
+        3,
+        2,
+        3
+      ],
+      [
+        5,
+        12,
         4,
-        0,
-        1
-      ],
-      [
-        2,
-        10,
-        0,
-        0
-      ],
-      [
-        2,
-        0,
-        11,
         2
       ],
       [
-        0,
-        0,
         2,
-        16
+        2,
+        18,
+        4
+      ],
+      [
+        2,
+        2,
+        1,
+        22
       ]
     ]
   },
   "spiking_detector": {
     "model": "RandomForestClassifier",
-    "dataset_rows": 600,
+    "dataset_rows": 2400,
+    "cv_accuracy": 1.0,
+    "cv_f1": 1.0,
+    "cv_roc_auc": 1.0,
     "accuracy": 1.0,
     "precision": 1.0,
     "recall": 1.0,
     "f1": 1.0,
     "roc_auc": 1.0,
     "feature_importances": {
-      "min_spiking_position": 0.1298,
-      "mean_spiking_position": 0.0847,
-      "free_amino_count": 0.1248,
-      "has_proprietary_blend": 0.0061,
-      "claimed_protein_g": 0.1251,
-      "expected_protein_g": 0.1088,
-      "protein_gap_g": 0.4207
+      "min_spiking_position": 0.1666,
+      "mean_spiking_position": 0.1411,
+      "free_amino_count": 0.0925,
+      "has_proprietary_blend": 0.003,
+      "claimed_protein_g": 0.0868,
+      "expected_protein_g": 0.0901,
+      "protein_gap_g": 0.4199
     }
   },
   "purity_scorer": {
-    "selected_model": "RandomForestRegressor",
-    "dataset_rows": 1000,
+    "selected_model": "ExtraTreesRegressor",
+    "dataset_rows": 3000,
     "comparison": {
       "LinearRegression": {
-        "cv_mae": 7.2969,
-        "cv_rmse": 9.0315,
-        "cv_r2": 0.8746,
-        "test_mae": 7.1314,
-        "test_rmse": 8.5722,
-        "test_r2": 0.8955
+        "cv_mae": 4.9461,
+        "cv_rmse": 6.6363,
+        "cv_r2": 0.9352,
+        "test_mae": 4.6621,
+        "test_rmse": 5.9668,
+        "test_r2": 0.948
       },
       "RandomForestRegressor": {
-        "cv_mae": 5.114,
-        "cv_rmse": 6.1589,
-        "cv_r2": 0.9414,
-        "test_mae": 5.1149,
-        "test_rmse": 6.2325,
-        "test_r2": 0.9447
+        "cv_mae": 1.4298,
+        "cv_rmse": 2.2332,
+        "cv_r2": 0.992,
+        "test_mae": 1.29,
+        "test_rmse": 1.6987,
+        "test_r2": 0.9958
+      },
+      "ExtraTreesRegressor": {
+        "cv_mae": 1.1495,
+        "cv_rmse": 1.5189,
+        "cv_r2": 0.9966,
+        "test_mae": 1.1316,
+        "test_rmse": 1.4558,
+        "test_r2": 0.9969
       },
       "GradientBoostingRegressor": {
-        "cv_mae": 5.2126,
-        "cv_rmse": 6.3248,
-        "cv_r2": 0.9383,
-        "test_mae": 4.9588,
-        "test_rmse": 6.1811,
-        "test_r2": 0.9456
+        "cv_mae": 1.1187,
+        "cv_rmse": 1.7758,
+        "cv_r2": 0.9943,
+        "test_mae": 1.0153,
+        "test_rmse": 1.3247,
+        "test_r2": 0.9974
       }
     },
     "feature_importances": {
-      "harmful_count": 0.0031,
-      "banned_count": 0.0876,
-      "artificial_sweetener_count": 0.0014,
-      "artificial_color_count": 0.0023,
-      "sugar_g": 0.224,
-      "protein_per_serving_g": 0.0117,
-      "protein_percent": 0.014,
-      "spiking_risk_probability": 0.0294,
-      "blend_transparency": 0.6147,
-      "unrecognized_ratio": 0.006,
-      "ocr_match_confidence": 0.0057
+      "harmful_count": 0.3736,
+      "banned_count": 0.1543,
+      "artificial_sweetener_count": 0.009,
+      "artificial_color_count": 0.1091,
+      "sugar_g": 0.0179,
+      "protein_per_serving_g": 0.0226,
+      "protein_percent": 0.0125,
+      "spiking_risk_probability": 0.2355,
+      "blend_transparency": 0.0599,
+      "unrecognized_ratio": 0.0047,
+      "ocr_match_confidence": 0.001
     },
     "score_histogram": {
-      "00-010": 84,
-      "10-020": 90,
-      "20-030": 104,
-      "30-040": 165,
-      "40-050": 118,
-      "50-060": 124,
-      "60-070": 91,
-      "70-080": 43,
-      "80-090": 144,
-      "90-100": 37
+      "00-010": 179,
+      "10-020": 221,
+      "20-030": 478,
+      "30-040": 542,
+      "40-050": 178,
+      "50-060": 380,
+      "60-070": 111,
+      "70-080": 308,
+      "80-090": 535,
+      "90-100": 68
     }
   }
 }

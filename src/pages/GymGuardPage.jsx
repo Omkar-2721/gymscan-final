@@ -52,9 +52,18 @@ export default function GymGuardPage() {
   const [shortlist, setShortlist] = useState([]);
   const [approved, setApproved] = useState(false);
 
-  const catalog = useMemo(() => getScoredSupplementCatalog(), []);
+  const [catalog, setCatalog] = useState([]);
+
+  useEffect(() => {
+    const tid = setTimeout(() => {
+      setCatalog(getScoredSupplementCatalog());
+    }, 60);
+    return () => clearTimeout(tid);
+  }, []);
 
   const runDeterministicEvaluation = (targetGoal) => {
+    const activeCatalog = catalog.length > 0 ? catalog : getScoredSupplementCatalog();
+    if (catalog.length === 0) setCatalog(activeCatalog);
     const g = (targetGoal || '').toLowerCase();
     const soyReq = avoidSoy || g.includes('zero soy') || g.includes('no soy');
     const dairyReq = avoidMilk || g.includes('vegan') || g.includes('lactose') || g.includes('dairy');
@@ -68,7 +77,7 @@ export default function GymGuardPage() {
 
       // Combine catalog + sample products deterministically
       const combined = [
-        ...catalog.map((c) => ({
+        ...activeCatalog.map((c) => ({
           id: c.id,
           name: c.name,
           brand: c.brand,

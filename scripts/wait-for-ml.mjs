@@ -27,6 +27,16 @@ async function waitForMlReady() {
 
 await waitForMlReady();
 
+// Briefly wait for Express API (:5000) so Vite /api/ml/* proxy doesn't race startup
+const apiDeadline = Date.now() + 8000;
+while (Date.now() < apiDeadline) {
+  try {
+    const r = await fetch('http://127.0.0.1:5000/api/health');
+    if (r.ok) break;
+  } catch (_) {}
+  await new Promise((r) => setTimeout(r, 400));
+}
+
 const isWin = process.platform === 'win32';
 const viteBin = isWin ? 'npx.cmd' : 'npx';
 const child = spawn(viteBin, ['vite'], { stdio: 'inherit', shell: isWin });

@@ -15,13 +15,18 @@ import joblib
 import numpy as np
 import pandas as pd
 
-from sklearn.model_selection import train_test_split, KFold, cross_validate
+from sklearn.model_selection import train_test_split, KFold, StratifiedKFold, cross_validate
 from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.pipeline import Pipeline
+from sklearn.pipeline import Pipeline, FeatureUnion
 from sklearn.linear_model import LogisticRegression, LinearRegression
 from sklearn.svm import LinearSVC
 from sklearn.calibration import CalibratedClassifierCV
-from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor, GradientBoostingRegressor
+from sklearn.ensemble import (
+    RandomForestClassifier,
+    RandomForestRegressor,
+    ExtraTreesRegressor,
+    GradientBoostingRegressor,
+)
 from sklearn.metrics import (
     accuracy_score,
     precision_recall_fscore_support,
@@ -73,20 +78,30 @@ SCORE_FEATURES = [
 
 def ensure_datasets():
     build_ingredients_dataset()
-    if not (DATA_DIR / "spiking.csv").exists():
-        build_spiking_dataset(n_rows=600)
+
+    spiking_path = DATA_DIR / "spiking.csv"
+    rebuild_spiking = not spiking_path.exists()
+    if not rebuild_spiking:
+        try:
+            if len(pd.read_csv(spiking_path)) < 2300:
+                rebuild_spiking = True
+        except Exception:
+            rebuild_spiking = True
+    if rebuild_spiking:
+        build_spiking_dataset(n_rows=2400)
 
     scores_path = DATA_DIR / "scores.csv"
     rebuild_scores = not scores_path.exists()
     if not rebuild_scores:
         try:
-            existing_cols = set(pd.read_csv(scores_path, nrows=2).columns)
-            if not set(SCORE_FEATURES).issubset(existing_cols):
+            df_existing = pd.read_csv(scores_path)
+            existing_cols = set(df_existing.columns)
+            if not set(SCORE_FEATURES).issubset(existing_cols) or len(df_existing) < 2800:
                 rebuild_scores = True
         except Exception:
             rebuild_scores = True
     if rebuild_scores:
-        build_scores_dataset(n_rows=1000)
+        build_scores_dataset(n_rows=3000)
 
 
 def _load_banned_rows():
@@ -127,14 +142,20 @@ def train_ingredient_classifier():
         X, y, test_size=0.2, random_state=42, stratify=y
     )
 
+    def make_tfidf_features():
+        return FeatureUnion([
+            ("word", TfidfVectorizer(analyzer="word", ngram_range=(1, 2), sublinear_tf=True, min_df=1)),
+            ("char", TfidfVectorizer(analyzer="char_wb", ngram_range=(3, 5), sublinear_tf=True, min_df=1)),
+        ])
+
     candidates = {
         "LogisticRegression": Pipeline([
-            ("tfidf", TfidfVectorizer(analyzer="char_wb", ngram_range=(3, 5), sublinear_tf=True, min_df=1)),
-            ("clf", LogisticRegression(max_iter=2000, C=5.0, class_weight="balanced", random_state=42)),
+            ("tfidf", make_tfidf_features()),
+            ("clf", LogisticRegression(max_iter=3000, C=8.0, class_weight="balanced", random_state=42)),
         ]),
         "LinearSVM_Calibrated": Pipeline([
-            ("tfidf", TfidfVectorizer(analyzer="char_wb", ngram_range=(3, 5), sublinear_tf=True, min_df=1)),
-            ("clf", CalibratedClassifierCV(LinearSVC(C=1.5, class_weight="balanced", random_state=42), cv=3)),
+            ("tfidf", make_tfidf_features()),
+            ("clf", CalibratedClassifierCV(LinearSVC(C=2.5, class_weight="balanced", random_state=42), cv=3)),
         ]),
     }
 
@@ -143,18 +164,36 @@ def train_ingredient_classifier():
     best_f1 = -1.0
     candidate_results = {}
 
+    skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
     for name, pipe in candidates.items():
+        cv_out = cross_validate(
+            pipe,
+            X,
+            y,
+            cv=skf,
+            scoring={"acc": "accuracy", "f1": "f1_macro"},
+        )
+        cv_acc = float(np.mean(cv_out["test_acc"]))
+        cv_f1 = float(np.mean(cv_out["test_f1"]))
+        cv_f1_std = float(np.std(cv_out["test_f1"]))
+
         pipe.fit(X_train, y_train)
         preds = pipe.predict(X_test)
         acc = float(accuracy_score(y_test, preds))
         prec, rec, f1, _ = precision_recall_fscore_support(y_test, preds, average="macro", zero_division=0)
         candidate_results[name] = {
+            "cv_accuracy": round(cv_acc, 4),
+            "cv_f1_macro": round(cv_f1, 4),
+            "cv_f1_std": round(cv_f1_std, 4),
             "accuracy": round(acc, 4),
             "precision_macro": round(float(prec), 4),
             "recall_macro": round(float(rec), 4),
             "f1_macro": round(float(f1), 4),
         }
-        print(f"Candidate [{name}] -> Acc: {acc:.4f} | Prec: {prec:.4f} | Rec: {rec:.4f} | F1: {f1:.4f}")
+        print(
+            f"Candidate [{name}] -> 5-Fold CV F1: {cv_f1:.4f} (+/-{cv_f1_std:.4f}) | "
+            f"Test Acc: {acc:.4f} | Prec: {prec:.4f} | Rec: {rec:.4f} | F1: {f1:.4f}"
+        )
         if f1 > best_f1:
             best_f1 = f1
             best_name = name
@@ -219,6 +258,12 @@ def train_spiking_detector():
         min_samples_leaf=3,
         random_state=42,
     )
+    skf_spike = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+    cv_spike = cross_validate(rf, X, y, cv=skf_spike, scoring={"acc": "accuracy", "f1": "f1", "auc": "roc_auc"})
+    cv_acc = float(np.mean(cv_spike["test_acc"]))
+    cv_f1 = float(np.mean(cv_spike["test_f1"]))
+    cv_auc = float(np.mean(cv_spike["test_auc"]))
+
     rf.fit(X_train, y_train)
 
     preds = rf.predict(X_test)
@@ -227,7 +272,10 @@ def train_spiking_detector():
     prec, rec, f1, _ = precision_recall_fscore_support(y_test, preds, average="binary", zero_division=0)
     auc = float(roc_auc_score(y_test, probs))
 
-    print(f"RandomForest Spiking Detector -> Acc: {acc:.4f} | Prec: {prec:.4f} | Rec: {rec:.4f} | F1: {f1:.4f} | AUC: {auc:.4f}")
+    print(
+        f"RandomForest Spiking Detector -> 5-Fold CV Acc: {cv_acc:.4f}, F1: {cv_f1:.4f}, AUC: {cv_auc:.4f} | "
+        f"Test Acc: {acc:.4f} | Prec: {prec:.4f} | Rec: {rec:.4f} | F1: {f1:.4f} | AUC: {auc:.4f}"
+    )
 
     importances = {feat: round(float(imp), 4) for feat, imp in zip(SPIKING_FEATURES, rf.feature_importances_)}
     print("Feature Importances:", importances)
@@ -240,6 +288,9 @@ def train_spiking_detector():
     return {
         "model": "RandomForestClassifier",
         "dataset_rows": int(len(df)),
+        "cv_accuracy": round(cv_acc, 4),
+        "cv_f1": round(cv_f1, 4),
+        "cv_roc_auc": round(cv_auc, 4),
         "accuracy": round(acc, 4),
         "precision": round(float(prec), 4),
         "recall": round(float(rec), 4),
@@ -263,9 +314,14 @@ def train_score_regressor():
 
     models = {
         "LinearRegression": LinearRegression(),
-        "RandomForestRegressor": RandomForestRegressor(n_estimators=220, max_depth=10, random_state=42),
+        "RandomForestRegressor": RandomForestRegressor(
+            n_estimators=320, max_depth=14, min_samples_leaf=2, random_state=42, n_jobs=-1
+        ),
+        "ExtraTreesRegressor": ExtraTreesRegressor(
+            n_estimators=320, max_depth=16, min_samples_leaf=2, random_state=42, n_jobs=-1
+        ),
         "GradientBoostingRegressor": GradientBoostingRegressor(
-            n_estimators=220, learning_rate=0.06, max_depth=4, random_state=42
+            n_estimators=360, learning_rate=0.05, max_depth=5, subsample=0.9, random_state=42
         ),
     }
 

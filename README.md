@@ -146,6 +146,17 @@ npm run build          # Builds production bundle into dist/
   3. Inspect the live analysis on `/result/:id`, save it to **Saved** / **History**, compare two products side-by-side on `/compare`, or click **Download PDF** to export the report.
   4. To add a verified reference SKU to the catalog dictionary for identification or Smart Swap recommendations, add an entry to `src/data/supplementCatalog.js` and `src/data/products.json` matching the label schema (`id`, `name`, `brand`, `category`, `ingredientsText`, `proteinG`, `sugarG`, `servingSizeG`, `calories`).
 
+## Sign-in Troubleshooting
+
+| Symptom | Cause | Fix |
+| :--- | :--- | :--- |
+| **"Firebase keys are not set" / Google or Email sign-in fails immediately** | Root `.env` is missing, `import.meta?.env` broke Vite injection, or one of `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_APP_ID` is empty / still set to a `PASTE_..._HERE` placeholder. | Copy `.env.example` to `.env`, paste real Web App values from Firebase Console -> Project Settings -> Your Apps, run `node scripts/check-protected.mjs`, and restart Vite (`Ctrl+C` -> `npm run dev:all`). |
+| **`auth/unauthorized-domain` on Google Sign-In** | `localhost` or your deployment domain is not listed under Firebase authorized domains. | Firebase Console -> Authentication -> Settings -> Authorized domains -> add `localhost` and `127.0.0.1` (and your Vercel domain). |
+| **Account created, but `/scan` redirects to `/verify-email`** | Email verification is strictly enforced before scanning or calling API endpoints. | Open your inbox (or Spam folder), click the verification link, and click **I've verified** on `/verify-email` (or use **Continue with Google**, which is pre-verified). |
+| **API returns `401` / `503 auth_not_configured` after signing in** | `server/.env` is missing Firebase Admin credentials (`FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`) and `DEV_SKIP_AUTH` is not enabled locally. | Copy `server/.env.example` to `server/.env` and set either your Firebase Admin credentials or `DEV_SKIP_AUTH=true` for local development only (never in production). |
+
+See [`docs/DO_NOT_TOUCH.md`](./docs/DO_NOT_TOUCH.md) for protected configuration files and the `import.meta.env` rule enforced automatically by [`scripts/check-protected.mjs`](./scripts/check-protected.mjs).
+
 ---
 
 > **Disclaimer:** Informational only, not medical or legal advice. Check the official WADA Prohibited List and your sport's anti-doping body.

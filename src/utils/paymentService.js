@@ -96,6 +96,34 @@ export async function verifyRazorpayPayment({
 }
 
 /**
+ * Confirms a UPI QR payment via the 12-digit UTR/reference ID on the Express backend.
+ */
+export async function confirmUpiQrPayment({ planId, utr, payerName = '' }) {
+  const response = await authFetch('/api/payment/upi-confirm', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      planId,
+      utr: String(utr || '').trim(),
+      payerName: String(payerName || '').trim(),
+    }),
+  });
+
+  let data = {};
+  try {
+    data = await response.json();
+  } catch (e) {
+    throw new Error('Payment server returned an invalid response. Please try again.');
+  }
+
+  if (!response.ok || !data.success) {
+    throw new Error(data.error || 'Unable to verify UPI transaction ID.');
+  }
+
+  return data;
+}
+
+/**
  * Opens the Razorpay Checkout popup supporting UPI, Cards, Netbanking, and Wallets.
  * Calls lifecycle callbacks for verification, dismissal, and failures.
  */

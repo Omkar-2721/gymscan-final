@@ -42,6 +42,21 @@ const PLACEHOLDER_NAMES = new Set([
   'unknown',
   'unknown product',
   'unknown product - tap to name it',
+  '24g protein',
+  '25g protein',
+  '26g protein',
+  '27g protein',
+  '30g protein',
+  '100% pure',
+  'lab tested',
+  'clinically tested',
+  'ultra filtered',
+  'fast digesting',
+  'zero sugar',
+  'no added sugar',
+  'best seller',
+  'authentic',
+  'imported',
 ]);
 
 /**
@@ -111,6 +126,31 @@ const TIGHT_CATALOG_RULES = [
   { id: 'cat-hk-vitals-whey', brandRe: /\b(?:health\s*kart|hk\s*vitals)\b/i, lineRe: /\b(?:perform|whey|protein)\b/i },
   { id: 'cat-beastlife-whey', brandRe: /\bbeast\s*life\b/i, lineRe: /\b(?:whey|concentrate|isolate|protein)\b/i },
   { id: 'cat-scitron-whey', brandRe: /\bscitron\b/i, lineRe: /\b(?:whey|advance|essential|protein)\b/i },
+  { id: 'cat-mb-raw-whey', brandRe: /\b(?:muscle\s*blaze|mb)\b/i, lineRe: /\braw\s*whey\b/i },
+  { id: 'cat-mb-fuelone-whey', brandRe: /\b(?:muscle\s*blaze|mb|fuel\s*one)\b/i, lineRe: /\bfuel\s*one\b/i },
+  { id: 'cat-mb-super-gainer-xxl', brandRe: /\b(?:muscle\s*blaze|mb|super\s*gainer)\b/i, lineRe: /\b(?:super\s*gainer|gainer\s*xxl)\b/i },
+  { id: 'cat-mb-wrathx-pre', brandRe: /\b(?:muscle\s*blaze|mb|wrath\s*x)\b/i, lineRe: /\bwrath\s*x\b/i },
+  { id: 'cat-on-amino-energy', brandRe: /\b(?:optimum\s*nutrition|amino\s*energy)\b/i, lineRe: /\bamino\s*energy\b/i },
+  { id: 'cat-myprotein-clear-whey', brandRe: /\b(?:my\s*protein|clear\s*whey)\b/i, lineRe: /\bclear\s*whey\b/i },
+  { id: 'cat-ghost-legend-pre', brandRe: /\bghost\b/i, lineRe: /\blegend\b/i },
+  { id: 'cat-gnc-amp-isolate', brandRe: /\bgnc\b/i, lineRe: /\bamp\s*(?:gold|whey|isolate)\b/i },
+  { id: 'cat-monster-ultra', brandRe: /\bmonster\b/i, lineRe: /\bultra\b/i },
+  { id: 'cat-redbull-classic', brandRe: /\bred\s*bull\b/i, lineRe: /\benergy\s*drink\b|\bred\s*bull\b/i },
+  { id: 'cat-amul-protein-shake', brandRe: /\bamul\b/i, lineRe: /\b(?:high\s*protein\s*shake|protein\s*shake)\b/i },
+  { id: 'cat-amul-protein-lassi', brandRe: /\bamul\b/i, lineRe: /\b(?:protein\s*(?:lassi|buttermilk)|lassi)\b/i },
+  { id: 'cat-body-fortress-whey', brandRe: /\bbody\s*fortress\b/i, lineRe: /\bsuper\s*advanced\s*whey\b|\bwhey\s*protein\b/i },
+  { id: 'cat-sixstar-whey-plus', brandRe: /\bsix\s*star\b/i, lineRe: /\b100%\s*whey\b|\bwhey\s*protein\b/i },
+  { id: 'cat-musclemilk-rtd-shake', brandRe: /\bmuscle\s*milk\b/i, lineRe: /\b(?:genuine|protein\s*shake|pro\s*series)\b/i },
+  { id: 'cat-on-optimen-multi', brandRe: /\boptimum\s*nutrition\b/i, lineRe: /\bopti[\s-]*men\b/i },
+  { id: 'cat-mb-vite-multi', brandRe: /\b(?:muscle\s*blaze|mb)\b/i, lineRe: /\bmb[\s-]*vite\b|\bmultivitamin\b/i },
+  { id: 'cat-fastup-reload-electrolyte', brandRe: /\bfast\s*(?:&|and)?\s*up\b/i, lineRe: /\breload\b|\belectrolyte\b/i },
+  { id: 'cat-liquid-iv-hydration', brandRe: /\bliquid\s*i\.?v\.?\b/i, lineRe: /\bhydration\b|\belectrolyte\b/i },
+  { id: 'cat-gatorade-zero-electrolyte', brandRe: /\bgatorade\b/i, lineRe: /\bzero\b|\bthirst\s*quencher\b/i },
+  { id: 'cat-prime-hydration', brandRe: /\bprime\b/i, lineRe: /\bhydration\b/i },
+  { id: 'cat-xtend-bcaa', brandRe: /\b(?:scivation|xtend)\b/i, lineRe: /\bxtend\b|\bbcaa\b/i },
+  { id: 'cat-one-science-nitra', brandRe: /\bone\s+science\b/i, lineRe: /\bnitra\s*whey\b/i },
+  { id: 'cat-dymatize-elite-whey', brandRe: /\bdymatize\b/i, lineRe: /\belite\s*(?:100%\s*)?whey\b/i },
+  { id: 'cat-hydroxycut-hardcore', brandRe: /\b(?:muscle\s*tech|hydroxycut)\b/i, lineRe: /\bhydroxycut\b/i },
 ];
 
 const GENERIC_CATALOG_STOPWORDS = new Set([
@@ -240,33 +280,41 @@ export function matchFrontLabelCatalog(rawText, detectedBrand = null) {
   return bestItem;
 }
 
-const EXTRACT_TIMEOUT_MS = 18000;
+const EXTRACT_TIMEOUT_MS = 30000;
 
 export function formatExtractErrorMessage(errorCode, rawReason = '', httpStatus = 0) {
   switch (errorCode) {
     case 'no_key':
-      return 'Vision AI is off (GEMINI_API_KEY missing in server/.env) — fell back to offline Tesseract.js OCR. Add a free Gemini key in server/.env to enable Vision AI.';
+      return 'Cloud vision key is not configured — reading label on-device instead.';
+    case 'invalid_key':
+      return 'Cloud vision key was rejected (invalid_key) — reading label on-device instead.';
+    case 'api_key_service_blocked':
+      return 'Generative Language API is blocked for this key (api_key_service_blocked) — reading label on-device instead.';
+    case 'model_not_found':
+      return 'Configured vision model was unavailable (model_not_found) — reading label on-device instead.';
     case 'auth_not_configured':
-      return 'Vision AI blocked (503 auth_not_configured: Firebase Admin not configured in server/.env) — fell back to offline Tesseract.js OCR. Configure Firebase Admin or set DEV_SKIP_AUTH=true locally.';
+      return 'Account verification setup is offline (503 auth_not_configured) — reading label on-device instead.';
     case 'timeout':
-      return 'Vision AI timed out after 30s (including automatic retry) — fell back to offline Tesseract.js OCR. Try clearer or fewer label photos.';
+      return 'Vision request timed out after 30s (including automatic retry) — reading label on-device instead.';
     case 'rate_limited':
-      return 'Vision AI rate limit reached (429 rate_limited) — fell back to offline Tesseract.js OCR. Please wait a minute before scanning again.';
     case 'quota':
-      return 'Gemini API quota exceeded (429 quota) — fell back to offline Tesseract.js OCR. Check your Google AI Studio quota or billing.';
+    case 'quota_429':
+      return 'Vision API limit reached (429 quota) — reading label on-device instead.';
     case 'bad_json':
-      return 'Vision AI returned an unexpected response format (bad_json) — fell back to offline Tesseract.js OCR.';
+      return 'Vision AI returned an unreadable format (bad_json) — reading label on-device instead.';
+    case 'schema_failed':
+      return 'Vision AI response failed schema verification (schema_failed) — reading label on-device instead.';
     case 'auth_required':
-      return 'Session auth token missing or expired — fell back to offline Tesseract.js OCR. Sign in again to use cloud Vision AI.';
+      return 'Session auth token missing or expired — reading label on-device instead.';
     case 'EMAIL_NOT_VERIFIED':
-      return 'Email address is not verified yet — fell back to offline Tesseract.js OCR.';
+      return 'Email address is not verified yet — reading label on-device instead.';
     case 'server_unreachable':
-      return 'Express API server (/api/scan/extract) is unreachable — fell back to offline Tesseract.js OCR. Start the backend with npm run dev:all or npm run dev:server.';
+      return 'Using on-device label reader automatically while cloud Vision is unreachable.';
     default:
       if (httpStatus === 503) {
-        return rawReason || 'Vision AI unavailable (HTTP 503) — fell back to offline Tesseract.js OCR.';
+        return rawReason || 'Cloud Vision unavailable (HTTP 503) — reading label on-device instead.';
       }
-      return rawReason || 'Vision AI unavailable — fell back to offline Tesseract.js OCR.';
+      return rawReason || 'Cloud Vision unavailable — reading label on-device instead.';
   }
 }
 
@@ -311,6 +359,40 @@ const KNOWN_BRAND_DEFS = [
   { name: 'FuelOne', regex: /\bfuel\s*one\b/i },
   { name: 'TrueForm Sports', regex: /\btrue\s*form\b/i },
   { name: 'Six Pack Nutrition', regex: /\bsix\s*pack\s+nutrition\b/i },
+  { name: 'One Science Nutrition', regex: /\bone\s+science\b/i },
+  { name: 'Kevin Levrone', regex: /\bkevin\s+levrone\b|\blevrone\b/i },
+  { name: 'QNT', regex: /\bqnt\b/i },
+  { name: 'Healthfarm', regex: /\bhealth\s*farm\b/i },
+  { name: 'Naturaltein', regex: /\bnaturaltein\b/i },
+  { name: 'Pintola', regex: /\bpintola\b/i },
+  { name: 'Alpino', regex: /\balpino\b/i },
+  { name: 'Universal Nutrition', regex: /\buniversal\s+nutrition\b/i },
+  { name: 'Animal', regex: /\banimal\s+(?:pak|whey|cuts|pump|fury)\b/i },
+  { name: 'Insane Labz', regex: /\binsane\s+labz\b|\bpsychotic\b/i },
+  { name: 'Ryse', regex: /\bryse\b/i },
+  { name: 'Raw Nutrition', regex: /\braw\s+nutrition\b|\bcbum\b|\bitholate\b/i },
+  { name: 'ProSupps', regex: /\bpro\s*supps\b|\bmr\.?\s*hyde\b/i },
+  { name: 'GAT Sport', regex: /\bgat\s+sport\b|\bnitraflex\b/i },
+  { name: 'Bucked Up', regex: /\bbucked\s+up\b/i },
+  { name: 'Gorilla Mind', regex: /\bgorilla\s+(?:mind|mode)\b/i },
+  { name: 'Muscle Asylum', regex: /\bmuscle\s+asylum\b/i },
+  { name: 'Divine Nutrition', regex: /\bdivine\s+nutrition\b/i },
+  { name: "Doctor's Choice", regex: /\bdoctor'?s\s+choice\b/i },
+  { name: 'BigFlex', regex: /\bbig\s*flex\b/i },
+  { name: 'Carbamide Forte', regex: /\bcarbamide\s+forte\b/i },
+  { name: 'Neuherbs', regex: /\bneuherbs\b/i },
+  { name: 'Boldfit', regex: /\bboldfit\b/i },
+  { name: 'Amul', regex: /\bamul\b/i },
+  { name: 'Endura', regex: /\bendura\s+mass\b/i },
+  { name: 'Monster Energy', regex: /\bmonster\b/i },
+  { name: 'Red Bull', regex: /\bred\s*bull\b/i },
+  { name: 'Body Fortress', regex: /\bbody\s*fortress\b/i },
+  { name: 'Six Star', regex: /\bsix\s*star\b/i },
+  { name: 'Muscle Milk', regex: /\bmuscle\s*milk\b/i },
+  { name: 'Liquid I.V.', regex: /\bliquid\s*i\.?v\.?\b/i },
+  { name: 'Gatorade', regex: /\bgatorade\b/i },
+  { name: 'PRIME', regex: /\bprime\s+hydration\b|\bdrink\s*prime\b/i },
+  { name: 'Scivation', regex: /\bscivation\b|\bxtend\b/i },
 ];
 
 function matchBrandFuzzy(frontBlob, ocrLines = []) {
@@ -387,7 +469,7 @@ function stripIngredientsAndDistributorText(rawText) {
   return frontLines;
 }
 
-const KNOWN_PRODUCT_LINE_RE = /\b(gold\s+standard(?:\s+100%)?\s+whey|biozyme\s+(?:performance\s+whey|iso[\s-]*zero)|iso[\s-]*100|nitro[\s-]*tech(?:\s+100%\s+whey)?|serious\s+mass|c4\s+original|syntha[\s-]*6|impact\s+whey(?:\s+isolate)?|zero\s+carb(?:\s+100%)?\s+(?:whey\s+)?isolate|pro\s+performance(?:\s+100%)?\s+whey|crude\s+whey|premium\s+gold\s+whey|muscle\s+mass\s+gainer|isorich\s+whey|r1\s+whey\s+blend|creapure(?:\s+100%)?\s+creatine|micronized\s+creatine\s*(?:monohydrate|powder)?|100%\s+whey\s+(?:isolate|protein|blend|gold)|hydrolyzed\s+whey\s+isolate)\b/i;
+const KNOWN_PRODUCT_LINE_RE = /\b(gold\s+standard(?:\s+100%)?\s+whey|biozyme\s+(?:performance\s+whey|iso[\s-]*zero|pr[o0])|raw\s+whey\s*80%|fuel\s*one\s+whey(?:\s+protein)?|super\s+gainer\s+xxl|wrath\s*x|iso[\s-]*100|nitro[\s-]*tech(?:\s+100%\s+whey|\s+gold|\s+ripped)?|nitra\s+whey|elite\s+100%\s+whey|super\s+advanced\s+whey(?:\s+protein)?|high\s+protein\s+(?:shake|lassi|buttermilk)|genuine\s+protein\s+shake|opti[\s-]*men|mb[\s-]*vite|reload\s+hydration|hydration\s+multiplier|gatorade\s+zero|prime\s+hydration|xtend(?:\s+original)?\s*(?:7g\s*)?bcaa|hydroxycut(?:\s+hardcore)?|serious\s+mass|c4\s+(?:original|ripped|ultimate|sport)|syntha[\s-]*6|impact\s+whey(?:\s+isolate)?|clear\s+whey\s+isolate|zero\s+carb(?:\s+100%)?\s+(?:whey\s+)?isolate|amp\s+gold(?:\s+100%\s+whey)?|pro\s+performance(?:\s+100%)?\s+whey|crude\s+whey|premium\s+gold\s+whey|muscle\s+mass\s+gainer|isorich\s+whey|performance\s+whey|r1\s+whey\s+blend|essential\s+amino\s+energy|ghost\s+legend|creapure(?:\s+100%)?\s+creatine|micronized\s+creatine\s*(?:monohydrate|powder)?|pure\s+(?:micronized\s+)?creatine|psychotic\s+pre[\s-]*workout|nitraflex|anabolic\s+iso|100%\s+whey\s+(?:isolate|protein|blend|gold)|hydrolyzed\s+whey\s+isolate)\b/i;
 
 function inferCategoryFromText(text) {
   const lower = (text || '').toLowerCase();
@@ -400,16 +482,25 @@ function inferCategoryFromText(text) {
   if (/creatine monohydrate|creapure|micronized creatine/.test(lower)) {
     return 'Creatine';
   }
-  if (/bcaa|essential amino|eaa|intra[\s-]*workout/.test(lower)) {
+  if (/bcaa|essential amino|eaa|intra[\s-]*workout|xtend/.test(lower)) {
     return 'BCAA / Intra-Workout';
   }
-  if (/fat burner|thermogenic|l-carnitine|synephrine|yohimbine/.test(lower)) {
+  if (/fat burner|thermogenic|hydroxycut|synephrine|yohimbine/.test(lower)) {
     return 'Fat Burner';
+  }
+  if (/multivitamin|opti[\s-]*men|mb[\s-]*vite|daily vitamin/.test(lower)) {
+    return 'Vitamins & Minerals';
+  }
+  if (/electrolyte|hydration multiplier|reload|gatorade|prime hydration|rehydration/.test(lower)) {
+    return 'Electrolytes';
+  }
+  if (/protein\s*shake|protein\s*lassi|buttermilk|rtd\s*shake|muscle\s*milk|200\s*ml.*protein/.test(lower)) {
+    return 'Protein Shake / RTD';
   }
   if (/protein bar|rolled oats|cocoa butter|dates/.test(lower)) {
     return 'Protein Bar';
   }
-  if (/energy drink|taurine.*caffeine|carbonated water.*caffeine/.test(lower)) {
+  if (/energy drink|taurine.*caffeine|carbonated water.*caffeine|red\s*bull|monster/.test(lower)) {
     return 'Energy Drink';
   }
   if (/whey.*isolate|hydrolyzed whey isolate/i.test(lower)) {
@@ -577,7 +668,7 @@ export function isLikelyNonLabel(rawText, matchedCount, macros) {
   const alphaWords = (rawText || '').match(/[a-zA-Z]{3,}/g) || [];
   const lower = (rawText || '').toLowerCase();
   const hasDomainClues =
-    /ingredient|ingred|supplement|nutrition|serving|prot[e3]?[i1l]?n|proten|sugar|calorie|kcal|mg\b|wh[e3]y|creatin|caffeine|scoop|allergen|warning|contains|bcaa|glutamine|citrulline|taurine|beta[\s-]*alanine|electrolyte|vitamin|capsule|powder|flavour|flavor|biozyme|isolate|muscleblaze|optimum|gold\s*standard|dymatize|isopure|myprotein|avvatar|nakpro|as[\s-]*it[\s-]*is|nitrotech|nitro[\s-]*tech|syntha|wellcore|bigmuscles|labrada|nutrabay|healthkart|cellucor|beastlife|scitron|rule\s*1|mass\s*gainer/i.test(
+    /ingredient|ingred|supplement|nutrition|serving|prot[e3]?[i1l]?n|proten|sugar|calorie|kcal|mg\b|wh[e3]y|creatin|caffeine|scoop|allergen|warning|contains|bcaa|glutamine|citrulline|taurine|beta[\s-]*alanine|electrolyte|hydration|multivitamin|vitamin|capsule|powder|flavour|flavor|biozyme|isolate|muscleblaze|optimum|gold\s*standard|dymatize|isopure|myprotein|avvatar|nakpro|as[\s-]*it[\s-]*is|nitrotech|nitro[\s-]*tech|syntha|wellcore|bigmuscles|labrada|nutrabay|healthkart|cellucor|beastlife|scitron|rule\s*1|mass\s*gainer|shake|lassi|buttermilk|body\s*fortress|amul|six\s*star|muscle\s*milk|opti[\s-]*men|mb[\s-]*vite|reload|liquid\s*i\.?v\.?|gatorade|prime|xtend|hydroxycut/i.test(
       lower
     );
   const hasMacros =
@@ -593,6 +684,66 @@ export function isLikelyNonLabel(rawText, matchedCount, macros) {
     return true;
   }
   return false;
+}
+
+export const NON_GYM_PRODUCT_MESSAGE =
+  'This product does not appear to be related to gym or sports nutrition. Kindly upload an image of a gym-related product to continue.';
+
+const NON_GYM_ITEM_RE =
+  /\b(?:potato\s*chips|cream\s*(?:and|&)\s*onion|lay'?s\b|kurkure|doritos|pringles|cheetos|bingo|haldiram|namkeen|bhujia|biscuits|cookie|instant\s*noodles|maggi|ketchup|mayonnaise|tooth\s*paste|shampoo|detergent|dishwash|whisky|whiskey|vodka|rum|gin|tequila|brandy|scotch|bourbon|beer|lager|wine|champagne|blender'?s\s*pride|royal\s*stag|imperial\s*blue|kingfisher|smirnoff|bacardi|absolut|jack\s*daniel|johnnie\s*walker|chivas|coca[\s-]*cola|pepsi|sprite|fanta|thums\s*up)\b/i;
+
+const GYM_PRODUCT_OVERRIDE_RE =
+  /\b(?:whey|protein|casein|creatine|pre[\s-]*workout|bcaa|eaa|amino|mass\s*gainer|weight\s*gainer|fat\s*burner|thermogenic|protein\s*bar|protein\s*shake|protein\s*lassi|high\s*protein|electrolyte|hydration|multivitamin|vitamin|mineral|fish\s*oil|omega|ashwagandha|citrulline|beta[\s-]*alanine|glutamine|carnitine|taurine|energy\s*drink|monster|red\s*bull|gatorade|prime\s*hydration|liquid\s*i\.?v\.?|muscleblaze|optimum\s*nutrition|dymatize|isopure|myprotein|avvatar|nakpro|muscletech|cellucor|wellcore|body\s*fortress|amul.*protein|supplement\s*facts|biozyme|nitro[\s-]*tech|syntha[\s-]*6)\b/i;
+
+/**
+ * Validates whether an extracted item belongs to gym or sports nutrition categories.
+ * Rejects clearly out-of-scope consumer items (chips, alcohol, regular sodas, household products)
+ * before running WADA screening or scoring.
+ */
+export function isGymOrSportsNutritionProduct(extracted) {
+  if (!extracted) return { valid: false, reason: 'No product information extracted.' };
+  if (extracted.isGymSupplement === false) {
+    return {
+      valid: false,
+      reason: extracted.nonGymReason || 'Product identified outside gym & sports nutrition scope.',
+    };
+  }
+  const textPool = [
+    extracted.productName,
+    extracted.brand,
+    extracted.category,
+    ...(extracted.frontClaims || []),
+    ...(extracted.ingredients || []),
+    extracted.rawText,
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  if (!textPool.trim()) return { valid: true, reason: null };
+  if (NON_GYM_ITEM_RE.test(textPool) && !GYM_PRODUCT_OVERRIDE_RE.test(textPool)) {
+    return {
+      valid: false,
+      reason: 'Detected non-gym snack, alcohol, or unrelated consumer product.',
+    };
+  }
+  return { valid: true, reason: null };
+}
+
+function toCanonicalNutritionObj(macros = {}, caffeineMg = null) {
+  return {
+    servingSizeG: macros.servingSizeG ?? null,
+    calories: macros.calories ?? null,
+    protein_g: macros.proteinG ?? macros.protein_g ?? null,
+    carbs_g: macros.carbsG ?? macros.carbs_g ?? null,
+    sugar_g: macros.sugarG ?? macros.sugar_g ?? null,
+    fat_g: macros.fatG ?? macros.fat_g ?? null,
+    caffeine_mg: caffeineMg ?? macros.caffeineMg ?? macros.caffeine_mg ?? null,
+    proteinG: macros.proteinG ?? macros.protein_g ?? null,
+    carbsG: macros.carbsG ?? macros.carbs_g ?? null,
+    sugarG: macros.sugarG ?? macros.sugar_g ?? null,
+    fatG: macros.fatG ?? macros.fat_g ?? null,
+    caffeineMg: caffeineMg ?? macros.caffeineMg ?? macros.caffeine_mg ?? null,
+  };
 }
 
 export const MAX_EXTRACT_IMAGE_SIDE = 1800;
@@ -764,21 +915,111 @@ export async function prepareImagesForExtractRequest(files = [], options = {}) {
   };
 }
 
-async function singleGeminiExtractAttempt(dataUrls) {
+async function readSseExtractStream(res, onServerStage) {
+  const reader = res.body?.getReader?.();
+  if (!reader) {
+    return {
+      httpStatus: res.status || 502,
+      ok: false,
+      errorCode: 'upstream_error',
+      fallbackRequired: true,
+      reason: 'Streaming response reader unavailable in this browser.',
+    };
+  }
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let finalPayload = null;
+
+  const dispatchEventBlock = (block) => {
+    const lines = block.split(/\r?\n/);
+    let eventName = 'message';
+    const dataLines = [];
+    for (const line of lines) {
+      if (line.startsWith('event:')) {
+        eventName = line.slice(6).trim();
+      } else if (line.startsWith('data:')) {
+        dataLines.push(line.slice(5).trim());
+      }
+    }
+    if (dataLines.length === 0) return;
+    let parsed;
+    try {
+      parsed = JSON.parse(dataLines.join('\n'));
+    } catch (_) {
+      return;
+    }
+    if (eventName === 'stage') {
+      if (typeof onServerStage === 'function') {
+        onServerStage(parsed);
+      }
+    } else if (eventName === 'result') {
+      finalPayload = { httpStatus: 200, ...parsed };
+    } else if (eventName === 'fail') {
+      finalPayload = {
+        httpStatus: Number(parsed?.httpStatus) || 502,
+        ...parsed,
+      };
+    }
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const parts = buffer.split(/\r?\n\r?\n/);
+    buffer = parts.pop() || '';
+    for (const part of parts) {
+      if (part.trim()) dispatchEventBlock(part);
+    }
+  }
+  if (buffer.trim()) {
+    dispatchEventBlock(buffer);
+  }
+  if (finalPayload) return finalPayload;
+
+  return {
+    httpStatus: res.status || 502,
+    ok: false,
+    errorCode: 'bad_json',
+    fallbackRequired: true,
+    reason: 'Extraction stream ended before returning a result.',
+  };
+}
+
+let staticHostNoApiDetected = false;
+
+async function singleGeminiExtractAttempt(dataUrls, onServerStage = null) {
+  if (staticHostNoApiDetected) {
+    return {
+      httpStatus: 200,
+      ok: false,
+      errorCode: 'static_host_no_api',
+      fallbackRequired: true,
+      reason: 'Using fast on-device OCR (no Express backend attached to this static host).',
+    };
+  }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), EXTRACT_TIMEOUT_MS);
+  const scanId = `sc_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+  const useStream = typeof onServerStage === 'function';
   try {
     const token = await getFreshIdToken(false);
-    const headers = { 'Content-Type': 'application/json' };
+    const headers = {
+      'Content-Type': 'application/json',
+      Accept: useStream ? 'text/event-stream, application/json' : 'application/json',
+    };
     if (token) headers.Authorization = `Bearer ${token}`;
 
     const res = await fetch('/api/scan/extract', {
       method: 'POST',
       headers,
-      body: JSON.stringify({ images: dataUrls }),
+      body: JSON.stringify({ images: dataUrls, stream: useStream, scanId }),
       signal: controller.signal,
     });
     const ct = res.headers?.get?.('content-type') || '';
+    if (ct.includes('text/event-stream')) {
+      return await readSseExtractStream(res, onServerStage);
+    }
     if (!ct.includes('application/json')) {
       if (res.status === 413) {
         return {
@@ -787,6 +1028,16 @@ async function singleGeminiExtractAttempt(dataUrls) {
           errorCode: 'payload_too_large',
           fallbackRequired: false,
           reason: PAYLOAD_TOO_LARGE_MSG,
+        };
+      }
+      if (ct.includes('text/html')) {
+        staticHostNoApiDetected = true;
+        return {
+          httpStatus: res.status,
+          ok: false,
+          errorCode: 'static_host_no_api',
+          fallbackRequired: true,
+          reason: 'Using fast on-device OCR (static frontend deployment).',
         };
       }
       return {
@@ -841,15 +1092,40 @@ async function singleGeminiExtractAttempt(dataUrls) {
   }
 }
 
-const RETRYABLE_EXTRACT_CODES = new Set(['timeout', 'bad_json', 'server_unreachable']);
+const RETRYABLE_EXTRACT_CODES = new Set([
+  'timeout',
+  'bad_json',
+  'schema_failed',
+  'server_unreachable',
+  'upstream_error',
+]);
+const NON_RETRYABLE_EXTRACT_CODES = new Set([
+  'no_key',
+  'invalid_key',
+  'auth_not_configured',
+  'auth_required',
+  'EMAIL_NOT_VERIFIED',
+  'payload_too_large',
+  'quota',
+  'quota_429',
+  'rate_limited',
+  'static_host_no_api',
+]);
 
-export async function callGeminiExtractionEndpoint(dataUrls) {
-  const first = await singleGeminiExtractAttempt(dataUrls);
+export async function callGeminiExtractionEndpoint(dataUrls, onServerStage = null) {
+  const first = await singleGeminiExtractAttempt(dataUrls, onServerStage);
   if (first.ok) return first;
 
-  // Automatic 1x retry for transient timeouts / bad_json / network blips (especially multi-photo scans)
-  if (RETRYABLE_EXTRACT_CODES.has(first.errorCode)) {
-    const second = await singleGeminiExtractAttempt(dataUrls);
+  // Avoid a duplicate 30s hang when the Express route already exhausted its internal retry on timeout
+  if (first.serverRetried && first.errorCode === 'timeout') {
+    return first;
+  }
+
+  const isRetryable5xx =
+    Number(first.httpStatus) >= 500 && !NON_RETRYABLE_EXTRACT_CODES.has(first.errorCode);
+  // Automatic 1x retry for transient timeouts / bad_json / schema_failed / 5xx / network blips
+  if (RETRYABLE_EXTRACT_CODES.has(first.errorCode) || isRetryable5xx) {
+    const second = await singleGeminiExtractAttempt(dataUrls, onServerStage);
     return {
       ...second,
       retriedOnce: true,
@@ -888,13 +1164,18 @@ export async function extractProductData({
   manualProductName = null,
   fastMode = false,
   skipCache = false,
+  onStageChange = null,
 } = {}) {
+  const emitLocalStage = (stage, message) => {
+    if (typeof onStageChange === 'function') onStageChange(stage, message);
+  };
   const typedName = cleanProductHint(userTypedProductName ?? manualProductName);
   // Keep original full-res sources ONLY for local OCR fallback and thumbnails (max 4 photos)
   const imageSources = Array.isArray(files) ? files.filter(Boolean).slice(0, 4) : [];
 
   let preparedExtract = { images: [], stats: null };
   if (imageSources.length > 0) {
+    emitLocalStage('Capturing', 'Preparing and optimizing label photo(s)...');
     preparedExtract = await prepareImagesForExtractRequest(imageSources);
   }
   const requestImages = preparedExtract.images;
@@ -941,27 +1222,35 @@ export async function extractProductData({
       productName: resolvedName,
       nameSource,
       brand: off.brand || meta.brand || null,
-      category: meta.category || null,
+      category: off.category || meta.category || null,
       frontClaims: meta.frontClaims,
       ingredients: parsed.ingredients.map((i) => i.raw),
       proprietaryBlends: parsed.proprietaryBlends,
       nutritionPer100g: off.macros || null,
-      nutritionPerServing: off.macros || null,
+      nutritionPerServing: toCanonicalNutritionObj(off.macros || {}, meta.caffeine_mg ?? off.macros?.caffeineMg),
       servingSize: off.macros?.servingSizeG ? `${off.macros.servingSizeG}g` : null,
       protein_g: off.macros?.proteinG ?? null,
+      carbs_g: off.macros?.carbsG ?? null,
       sugar_g: off.macros?.sugarG ?? null,
-      caffeine_mg: meta.caffeine_mg,
+      fat_g: off.macros?.fatG ?? null,
+      caffeine_mg: meta.caffeine_mg ?? off.macros?.caffeineMg ?? null,
       allergens: meta.allergens,
       warnings: meta.warnings,
       rawText: textToParse,
       fieldConfidence: { productName: resolvedName ? 90 : 0, ingredients: 85, nutrition: 80, overall: 85 },
-      engineUsed: 'barcode:openfoodfacts',
+      engineUsed: off.source === 'barcode_catalog' ? 'barcode:supplement_registry' : 'barcode:openfoodfacts',
       fallbackReason: null,
       barcodeDetected: barcode,
-      catalogMatchUsed: false,
-      catalogBanner: null,
+      catalogMatchUsed: off.source === 'barcode_catalog',
+      catalogBanner:
+        off.source === 'barcode_catalog'
+          ? 'Identified via verified barcode registry — upload back panel photo to confirm batch'
+          : null,
       catalogReference: null,
-      ocrMeta: { confidence: 88, engine: 'barcode:openfoodfacts' },
+      ocrMeta: {
+        confidence: 88,
+        engine: off.source === 'barcode_catalog' ? 'barcode:supplement_registry' : 'barcode:openfoodfacts',
+      },
     };
     if (cacheKey) setCachedExtraction(cacheKey, extracted);
     return extracted;
@@ -997,9 +1286,27 @@ export async function extractProductData({
       caffeine_mg: meta.caffeine_mg,
     });
 
+    const hasNutritionManual =
+      macros.servingSizeG != null ||
+      macros.proteinG != null ||
+      macros.sugarG != null ||
+      macros.calories != null;
+    const manualMissingParts = [];
+    if (nonLabel) {
+      manualMissingParts.push('product label photos');
+    } else {
+      if (scannedIngredients.length === 0) manualMissingParts.push('ingredients panel');
+      if (!hasNutritionManual) manualMissingParts.push('nutrition table');
+      if (!(meta.productName || matchedCatalog) && !(meta.brand || matchedCatalog?.brand)) {
+        manualMissingParts.push('front label');
+      }
+    }
+
     const extracted = {
       isProductLabel: !nonLabel,
+      photoType: [cls.type === 'ingredients_panel' ? 'ingredients' : cls.type === 'nutrition_table' ? 'nutrition' : cls.type],
       photoTypes: [cls.type],
+      missingParts: manualMissingParts,
       missingBackPanel: isFrontOnlyManual && scannedIngredients.length === 0,
       productName: meta.productName || (matchedCatalog ? `${matchedCatalog.brand} ${matchedCatalog.name}` : null),
       nameSource: meta.productName ? meta.nameSource : matchedCatalog ? 'Read from label' : 'Unknown',
@@ -1009,10 +1316,15 @@ export async function extractProductData({
       ingredients: scannedIngredients,
       proprietaryBlends: hasScannedIng ? parsed.proprietaryBlends : [],
       nutritionPer100g: null,
-      nutritionPerServing: macros,
+      nutritionPerServing: toCanonicalNutritionObj(macros, meta.caffeine_mg),
+      nutritionRows: [],
       servingSize: macros.servingSizeG != null ? `${macros.servingSizeG}g` : null,
+      servingsPerContainer: null,
+      calories_kcal: macros.calories ?? null,
       protein_g: macros.proteinG ?? null,
+      carbs_g: macros.carbsG ?? null,
       sugar_g: macros.sugarG ?? null,
+      fat_g: macros.fatG ?? null,
       caffeine_mg: meta.caffeine_mg ?? macros.caffeineMg ?? null,
       allergens: meta.allergens,
       warnings: meta.warnings,
@@ -1044,8 +1356,16 @@ export async function extractProductData({
 
   let fallbackReason = null;
   let fallbackErrorCode = null;
+  let discoveredModelsList = [];
   try {
-    const geminiRes = await callGeminiExtractionEndpoint(requestImages);
+    const geminiRes = await callGeminiExtractionEndpoint(requestImages, (evt) => {
+      if (evt?.stage) {
+        emitLocalStage(evt.stage, evt.message || '');
+      }
+    });
+    if (Array.isArray(geminiRes?.availableModels) && geminiRes.availableModels.length > 0) {
+      discoveredModelsList = geminiRes.availableModels;
+    }
     if (geminiRes.errorCode === 'payload_too_large' || geminiRes.httpStatus === 413) {
       const largeErr = new Error(geminiRes.reason || PAYLOAD_TOO_LARGE_MSG);
       largeErr.code = 'PAYLOAD_TOO_LARGE';
@@ -1053,10 +1373,23 @@ export async function extractProductData({
     }
     if (geminiRes.ok && geminiRes.data) {
       const g = geminiRes.data;
-      const gPhotoTypes = Array.isArray(g.photoTypes) && g.photoTypes.length > 0 ? g.photoTypes : [];
+      const gPhotoTypes =
+        Array.isArray(g.photoTypes) && g.photoTypes.length > 0
+          ? g.photoTypes
+          : Array.isArray(g.photoType)
+          ? g.photoType.map((t) =>
+              t === 'ingredients' ? 'ingredients_panel' : t === 'nutrition' ? 'nutrition_table' : t
+            )
+          : [];
       const hasBackInGemini =
         gPhotoTypes.length === 0 ||
-        gPhotoTypes.some((t) => t === 'ingredients_panel' || t === 'nutrition_table');
+        gPhotoTypes.some(
+          (t) =>
+            t === 'ingredients_panel' ||
+            t === 'nutrition_table' ||
+            t === 'ingredients' ||
+            t === 'nutrition'
+        );
 
       const cleanGeminiName = cleanProductHint(g.productName);
       const mergedFrontMetaText = [
@@ -1106,9 +1439,14 @@ export async function extractProductData({
         resolvedName = typedName;
         nameSource = 'Typed';
       } else if (cleanGeminiName) {
-        resolvedName = g.flavor && !cleanGeminiName.toLowerCase().includes(g.flavor.toLowerCase())
-          ? `${cleanGeminiName} (${g.flavor})`
-          : cleanGeminiName;
+        const brandPrefix =
+          g.brand && !cleanGeminiName.toLowerCase().includes(g.brand.toLowerCase())
+            ? `${g.brand} ${cleanGeminiName}`
+            : cleanGeminiName;
+        resolvedName =
+          g.flavor && !brandPrefix.toLowerCase().includes(g.flavor.toLowerCase())
+            ? `${brandPrefix} (${g.flavor})`
+            : brandPrefix;
         nameSource = 'Read from label';
       } else if (fallbackMeta.productName) {
         resolvedName = fallbackMeta.productName;
@@ -1130,9 +1468,19 @@ export async function extractProductData({
         caffeine_mg: cafMg,
       });
 
+      const computedMissingParts = Array.isArray(g.missingParts) && g.missingParts.length > 0
+        ? [...g.missingParts]
+        : [
+            ...(safeIngredients.length === 0 ? ['ingredients panel'] : []),
+            ...(proteinG == null && calories == null && servingSz == null ? ['nutrition table'] : []),
+            ...(!resolvedName && !(g.brand || fallbackMeta.brand) ? ['front label'] : []),
+          ];
+
       const extracted = {
         ...g,
+        photoType: Array.isArray(g.photoType) ? g.photoType : gPhotoTypes,
         photoTypes: gPhotoTypes,
+        missingParts: computedMissingParts,
         missingBackPanel,
         productName: resolvedName,
         nameSource,
@@ -1142,7 +1490,10 @@ export async function extractProductData({
         ingredients: safeIngredients,
         proprietaryBlends: hasBackInGemini ? g.proprietaryBlends || [] : [],
         nutritionPerServing: hasBackInGemini && gNut?.hasAnyNutrition ? gNut.numeric : g.nutritionPerServing,
+        nutritionRows: hasBackInGemini && Array.isArray(g.nutritionRows) ? g.nutritionRows : [],
         servingSize: servingSz,
+        servingsPerContainer: hasBackInGemini ? g.servingsPerContainer ?? null : null,
+        calories_kcal: calories,
         protein_g: proteinG,
         sugar_g: sugarG,
         caffeine_mg: cafMg,
@@ -1157,6 +1508,9 @@ export async function extractProductData({
         },
         engineUsed: geminiRes.engine || 'gemini',
         modelUsed: geminiRes.modelUsed || String(geminiRes.engine || '').replace(/^gemini:/i, '') || null,
+        chosenModel: geminiRes.chosenModel || geminiRes.modelUsed || String(geminiRes.engine || '').replace(/^gemini:/i, '') || null,
+        availableModels: geminiRes.availableModels || discoveredModelsList,
+        timingMs: geminiRes.timingMs ?? null,
         requestStats: preparedExtract.stats,
         fallbackReason: null,
         barcodeDetected: detectedBarcode,
@@ -1170,6 +1524,8 @@ export async function extractProductData({
           rawOcrConfidence: g.fieldConfidence?.overall ?? 88,
           engine: geminiRes.engine || 'gemini',
           modelUsed: geminiRes.modelUsed || String(geminiRes.engine || '').replace(/^gemini:/i, '') || null,
+          chosenModel: geminiRes.chosenModel || geminiRes.modelUsed || null,
+          availableModels: geminiRes.availableModels || discoveredModelsList,
           photoCount: imageSources.length,
           requestBytes: preparedExtract.stats?.totalRequestBytes ?? null,
         },
@@ -1197,6 +1553,7 @@ export async function extractProductData({
   }
 
   // Case D: Automatic Tesseract.js Multi-Image Fallback with Photo-Type Separation
+  emitLocalStage('Reading', 'Reading label locally via offline OCR...');
   const frontChunks = [];
   const frontLines = [];
   const backIngredientChunks = [];
@@ -1223,10 +1580,13 @@ export async function extractProductData({
     let imgLines = Array.isArray(ocrRes?.lines) ? [...ocrRes.lines] : [];
     let imgConf = typeof ocrRes?.confidence === 'number' ? ocrRes.confidence : 0;
 
-    // 2nd-pass high-zoom crop on auto-detected Ingredients / Supplement Facts section
-    if (!activeCrop && !fastMode && ocrRes?.regionBBox && !matchFrontLabelCatalog(imgText)) {
+    // 2nd-pass high-zoom crop only when pass 1 missed ingredients AND missed product/brand identity
+    const hasPass1Identity = Boolean(
+      matchFrontLabelCatalog(imgText) || extractMetadataFromText(imgText, typedName, imgLines).brand
+    );
+    if (!activeCrop && !fastMode && ocrRes?.regionBBox && !hasPass1Identity) {
       const pass1Parsed = parseLabelAndMatch(imgText);
-      if (pass1Parsed.recognizedCount < 3 || imgConf < 72) {
+      if (pass1Parsed.recognizedCount < 2 && imgConf < 68) {
         try {
           const zoomedPrep = await preprocessImageInBrowser(src, ocrRes.regionBBox);
           const zoomOcr = await recognizeWithVariants(zoomedPrep.variants, {
@@ -1375,9 +1735,24 @@ export async function extractProductData({
     !meta.brand &&
     !photoTypes.includes('front');
 
+  const computedMissingParts = [];
+  if (nonLabel) {
+    computedMissingParts.push('product label photos');
+  } else {
+    if (finalIngredients.length === 0) computedMissingParts.push('ingredients panel');
+    if (!hasAnyNutrition) computedMissingParts.push('nutrition table');
+    if (!resolvedName && !(offBrand || meta.brand || matchedCatalog?.brand)) {
+      computedMissingParts.push('front label');
+    }
+  }
+
   const extracted = {
     isProductLabel: !nonLabel,
+    photoType: photoTypes.map((t) =>
+      t === 'ingredients_panel' ? 'ingredients' : t === 'nutrition_table' ? 'nutrition' : t
+    ),
     photoTypes,
+    missingParts: computedMissingParts,
     missingBackPanel,
     productName: resolvedName,
     nameSource,
@@ -1387,10 +1762,15 @@ export async function extractProductData({
     ingredients: finalIngredients,
     proprietaryBlends: finalPropBlends,
     nutritionPer100g: null,
-    nutritionPerServing: hasAnyNutrition ? macros : null,
+    nutritionPerServing: hasAnyNutrition ? toCanonicalNutritionObj(macros, meta.caffeine_mg) : null,
+    nutritionRows: [],
     servingSize: macros.servingSizeG != null ? `${macros.servingSizeG}g` : null,
+    servingsPerContainer: null,
+    calories_kcal: macros.calories ?? null,
     protein_g: macros.proteinG ?? null,
+    carbs_g: macros.carbsG ?? null,
     sugar_g: macros.sugarG ?? null,
+    fat_g: macros.fatG ?? null,
     caffeine_mg: meta.caffeine_mg ?? macros.caffeineMg ?? null,
     allergens: meta.allergens,
     warnings: meta.warnings,
@@ -1424,6 +1804,197 @@ export async function extractProductData({
 }
 
 /**
+ * Resolves verified formulation data (ingredients + nutrition) when the user scans ONLY a front-of-pack product photo.
+ * Priority: (1) local Verified Supplement Catalog match -> (2) backend /api/scan/lookup-product (Open Food Facts -> Gemini ref).
+ * Explicitly tags referenceSource / catalogBanner so transparency is preserved and batch verification via back photo remains one tap away.
+ */
+export async function resolveFrontProductFormulation(extracted) {
+  if (!extracted || extracted.isProductLabel === false) return extracted;
+  const ingClean = (extracted.ingredients || []).filter((s) => String(s || '').trim());
+  const currentNut = normalizeNutritionSnapshot(extracted);
+  const parsedCurrent = ingClean.length > 0 ? parseLabelAndMatch(ingClean.join(', ')) : { recognizedCount: 0, totalCount: 0 };
+  const isPureSingleReady =
+    ingClean.length >= 1 &&
+    ingClean.length <= 2 &&
+    parsedCurrent.recognizedCount === ingClean.length &&
+    currentNut.hasAnyNutrition &&
+    /creatine|glutamine|citrulline|beta.?alanine|carnitine|taurine|whey\s+protein\s+isolate/i.test(ingClean[0] || '');
+
+  const alreadyComplete =
+    !extracted.missingBackPanel &&
+    ((parsedCurrent.recognizedCount >= 3 && currentNut.hasAnyNutrition) || isPureSingleReady);
+  if (alreadyComplete) return extracted;
+
+  const catalogQueryText = [extracted.brand, extracted.productName, extracted.rawText]
+    .filter(Boolean)
+    .join(' ');
+  const ref =
+    extracted.catalogReference ||
+    (catalogQueryText.trim()
+      ? matchFrontLabelCatalog(catalogQueryText, extracted.brand)
+      : null);
+
+  if (ref?.ingredientsText) {
+    const parsedRef = parseLabelAndMatch(ref.ingredientsText);
+    const macrosRef = extractMacrosFromOCR(ref.ingredientsText);
+    const metaRef = extractMetadataFromText(ref.ingredientsText, extracted.productName);
+    const ingList = parsedRef.ingredients.map((i) => i.raw);
+    const proteinVal = macrosRef.proteinG ?? ref.proteinG ?? null;
+    const sugarVal = macrosRef.sugarG ?? ref.sugarG ?? null;
+    const calVal = macrosRef.calories ?? ref.calories ?? null;
+    const servVal = macrosRef.servingSizeG ?? ref.servingSizeG ?? null;
+    const carbsVal = macrosRef.carbsG ?? ref.carbsG ?? null;
+    const fatVal = macrosRef.fatG ?? ref.fatG ?? null;
+    const conf = computeExtractionConfidence({
+      recognizedCount: parsedRef.recognizedCount,
+      totalCount: parsedRef.totalCount || ingList.length,
+      protein_g: proteinVal,
+      sugar_g: sugarVal,
+      servingSize: servVal,
+      calories: calVal,
+      carbs_g: carbsVal,
+      fat_g: fatVal,
+    });
+    return {
+      ...extracted,
+      missingBackPanel: false,
+      missingParts: [],
+      catalogMatchUsed: true,
+      referenceSource: 'catalog',
+      catalogBanner: `Matched formulation from Verified Catalog (${ref.brand} ${ref.name}) — add back label photo to verify your batch`,
+      ingredients: ingList,
+      proprietaryBlends: parsedRef.proprietaryBlends,
+      nutritionPerServing: {
+        servingSizeG: servVal,
+        protein_g: proteinVal,
+        sugar_g: sugarVal,
+        calories: calVal,
+        carbs_g: carbsVal,
+        fat_g: fatVal,
+      },
+      servingSize: servVal != null ? `${servVal}g` : null,
+      calories_kcal: calVal,
+      protein_g: proteinVal,
+      sugar_g: sugarVal,
+      allergens: extracted.allergens?.length ? extracted.allergens : metaRef.allergens,
+      warnings: extracted.warnings?.length ? extracted.warnings : metaRef.warnings,
+      rawText: extracted.rawText || ref.ingredientsText,
+      fieldConfidence: {
+        ...(extracted.fieldConfidence || {}),
+        ingredients: conf,
+        nutrition: proteinVal != null || calVal != null ? 88 : 0,
+        overall: conf,
+      },
+      ocrMeta: {
+        ...(extracted.ocrMeta || {}),
+        confidence: conf,
+      },
+    };
+  }
+
+  // Skip backend lookup immediately if this static deployment has no Express backend
+  if (staticHostNoApiDetected) {
+    return extracted;
+  }
+
+  // Fallback for ALL other commercial products: backend Open Food Facts + Gemini manufacturer lookup
+  if (!extracted.productName && !extracted.brand) return extracted;
+  try {
+    const token = await getFreshIdToken(false);
+    const headers = { 'Content-Type': 'application/json' };
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    const res = await fetch('/api/scan/lookup-product', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        productName: extracted.productName,
+        brand: extracted.brand,
+        category: extracted.category,
+        flavor: extracted.flavor,
+        frontClaims: extracted.frontClaims || [],
+      }),
+    });
+    if (!res.ok) {
+      return {
+        ...extracted,
+        lookupFailureReason: `Product reference lookup returned HTTP ${res.status}`,
+      };
+    }
+    const json = await res.json();
+    if (json?.ok && json?.data && Array.isArray(json.data.ingredients) && json.data.ingredients.length >= 1) {
+      const d = json.data;
+      const gNut = normalizeNutritionSnapshot(d);
+      const parsedLookup = parseLabelAndMatch(d.ingredients.join(', '));
+      const conf = Math.max(
+        76,
+        computeExtractionConfidence({
+          recognizedCount: parsedLookup.recognizedCount,
+          totalCount: parsedLookup.totalCount || d.ingredients.length,
+          protein_g: gNut.numeric.protein_g,
+          sugar_g: gNut.numeric.sugar_g,
+          servingSize: gNut.display.servingSize !== 'Unknown' ? gNut.display.servingSize : null,
+          calories: gNut.numeric.calories,
+          carbs_g: gNut.numeric.carbs_g,
+          fat_g: gNut.numeric.fat_g,
+          caffeine_mg: d.caffeine_mg,
+        })
+      );
+      return {
+        ...extracted,
+        productName: extracted.productName || cleanProductHint(d.productName) || null,
+        nameSource: extracted.productName ? (extracted.nameSource || 'Read from label') : (cleanProductHint(d.productName) ? 'Read from label' : (extracted.nameSource || 'Unknown')),
+        brand: extracted.brand || d.brand || null,
+        category: extracted.category || d.category || null,
+        missingBackPanel: false,
+        missingParts: [],
+        catalogMatchUsed: true,
+        referenceSource: json.source || 'product_lookup',
+        catalogBanner: `Matched standard formulation via ${
+          json.source === 'openfoodfacts' ? 'Open Food Facts' : 'Product Reference Lookup'
+        } — add back label photo to verify your batch`,
+        ingredients: d.ingredients,
+        proprietaryBlends: d.proprietaryBlends || [],
+        nutritionPerServing: gNut.hasAnyNutrition ? gNut.numeric : d.nutritionPerServing,
+        nutritionRows: d.nutritionRows || [],
+        servingSize: gNut.display.servingSize !== 'Unknown' ? gNut.display.servingSize : d.servingSize,
+        servingsPerContainer: d.servingsPerContainer ?? null,
+        calories_kcal: gNut.numeric.calories,
+        protein_g: gNut.numeric.protein_g,
+        sugar_g: gNut.numeric.sugar_g,
+        caffeine_mg: d.caffeine_mg ?? gNut.numeric.caffeine_mg ?? null,
+        allergens: d.allergens?.length ? d.allergens : extracted.allergens || [],
+        warnings: d.warnings?.length ? d.warnings : extracted.warnings || [],
+        rawText: d.rawText || d.ingredients.join(', '),
+        fieldConfidence: {
+          ...(extracted.fieldConfidence || {}),
+          ingredients: conf,
+          nutrition: gNut.hasAnyNutrition ? 86 : 0,
+          overall: conf,
+        },
+        ocrMeta: {
+          ...(extracted.ocrMeta || {}),
+          confidence: conf,
+        },
+      };
+    }
+    if (json?.reason) {
+      return {
+        ...extracted,
+        lookupFailureReason: json.reason,
+      };
+    }
+  } catch (err) {
+    return {
+      ...extracted,
+      lookupFailureReason: err?.message || 'Product reference lookup unreachable.',
+    };
+  }
+
+  return extracted;
+}
+
+/**
  * Merges a newly added back-panel extraction with an existing front-only scan record,
  * keeping front identity (name, brand, category, claims) while incorporating back ingredients and nutrition.
  */
@@ -1439,10 +2010,19 @@ export function mergeFrontAndBackExtraction(frontScan, backExtracted) {
     new Set([...(frontScan?.photoTypes || ['front']), ...(backExtracted?.photoTypes || [])])
   );
 
+  const mergedShortTypes = mergedTypes.map((t) =>
+    t === 'ingredients_panel' ? 'ingredients' : t === 'nutrition_table' ? 'nutrition' : t
+  );
+  const mergedMissing = (backExtracted?.missingParts || []).filter(
+    (p) => !/front/i.test(p)
+  );
+
   return {
     ...backExtracted,
     isProductLabel: true,
+    photoType: mergedShortTypes,
     photoTypes: mergedTypes,
+    missingParts: mergedMissing,
     missingBackPanel: false,
     productName: fName || backExtracted?.productName || null,
     nameSource: fName ? (frontScan?.nameSource || 'Read from label') : (backExtracted?.nameSource || 'Unknown'),

@@ -1,22 +1,20 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Check, ChevronDown, Crown, Loader2, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { Check, ChevronDown, Crown } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { PLAN_LIST, formatInrFromPaise } from '../data/plans';
-import { loadRazorpayScript, createRazorpayOrder, openRazorpayCheckout } from '../utils/paymentService';
 import {
   Button,
   GlassCard,
   SectionHeader,
   StatusPill,
-  SkeletonCard,
 } from '../components/ui/Primitives';
 
 const FAQS = [
   {
-    q: 'Are payments real on this academic demo?',
-    a: 'GymScan uses Razorpay Test Mode verified with HMAC-SHA256 on the Express server. No real money is charged when using test UPI/cards.',
+    q: 'How do payments work on GymScan?',
+    a: 'Clicking Buy opens our UPI QR checkout page where you can scan and pay via GPay, PhonePe, Paytm, or BHIM UPI (₹99/month or ₹299/year), or use Razorpay Test Mode.',
   },
   {
     q: 'What happens if I stay on Free Lifter?',
@@ -24,64 +22,27 @@ const FAQS = [
   },
   {
     q: 'Does upgrading unlock PDF clinical audit export?',
-    a: 'Yes — Pro Athlete and Premium Elite unlock unlimited daily scans, full amino-spiking audits, and priority multi-angle checks.',
+    a: 'Yes — Pro Athlete (₹99/mo) and Premium Elite (₹299/yr) unlock unlimited daily scans, full amino-spiking audits, and priority multi-angle checks.',
   },
 ];
 
 export default function PricingPage() {
-  const { user, currentPlanId, currentPlan, activatePaidPlan } = useAuth();
+  const { user, currentPlanId, currentPlan } = useAuth();
   const { addToast } = useToast();
   const navigate = useNavigate();
 
   const [billingMode, setBillingMode] = useState('monthly'); // monthly | yearly
-  const [status, setStatus] = useState('idle'); // idle | loading | error | success
-  const [errorMsg, setErrorMsg] = useState('');
   const [openFaq, setOpenFaq] = useState(0);
 
-  const handleCheckout = async (plan) => {
-    if (!plan || plan.id === 'free' || status === 'loading') return;
+  const handleCheckout = (plan) => {
+    if (!plan || plan.id === 'free') return;
+    const checkoutPath = `/checkout/${encodeURIComponent(plan.id)}`;
     if (!user) {
       addToast('Sign in first to link your plan subscription.', 'info');
-      navigate('/auth?redirect=/pricing');
+      navigate(`/auth?redirect=${encodeURIComponent(checkoutPath)}`);
       return;
     }
-
-    setStatus('loading');
-    setErrorMsg('');
-    try {
-      const orderData = await createRazorpayOrder({ planId: plan.id, userEmail: user.email });
-      const loaded = await loadRazorpayScript();
-      if (!loaded) throw new Error('Razorpay Checkout SDK could not load. Check network access.');
-
-      openRazorpayCheckout({
-        orderData,
-        plan,
-        userEmail: user.email,
-        onVerifying: () => setStatus('loading'),
-        onSuccess: (verified) => {
-          activatePaidPlan({
-            planId: plan.id,
-            paymentId: verified.paymentId,
-            orderId: verified.orderId,
-            amount: verified.amount || orderData.amount,
-            currency: verified.currency || orderData.currency,
-            verifiedAt: verified.verifiedAt,
-          });
-          setStatus('success');
-          addToast(`Activated ${plan.name}!`, 'success');
-        },
-        onFailure: (reason) => {
-          setStatus('error');
-          setErrorMsg(reason || 'Payment verification failed.');
-        },
-        onDismiss: () => {
-          setStatus('idle');
-        },
-      });
-    } catch (err) {
-      setStatus('error');
-      setErrorMsg(err?.message || 'Unable to start Razorpay checkout. Ensure Express backend is running.');
-    }
+    navigate(checkoutPath);
   };
 
   return (
@@ -90,7 +51,7 @@ export default function PricingPage() {
         <SectionHeader
           eyebrow="PLANS & SCAN CREDITS"
           title="Simple plans for daily lifters and coaches"
-          subtitle={`Current plan: ${currentPlan.name}. Test mode checkout verified by Express HMAC-SHA256.`}
+          subtitle={`Current plan: ${currentPlan.name}. Instant UPI QR checkout — ₹99/month or ₹299/year.`}
         />
 
         <div className="inline-flex p-1 rounded-2xl gs-glass text-xs font-medium self-start">
@@ -101,7 +62,7 @@ export default function PricingPage() {
               billingMode === 'monthly' ? 'bg-limebolt-400 text-zinc-950 font-semibold' : 'text-zinc-500'
             }`}
           >
-            Monthly View
+            Monthly (₹99)
           </button>
           <button
             type="button"
@@ -110,35 +71,12 @@ export default function PricingPage() {
               billingMode === 'yearly' ? 'bg-limebolt-400 text-zinc-950 font-semibold' : 'text-zinc-500'
             }`}
           >
-            Yearly (Save 37%)
+            Yearly (₹299 • Save 75%)
           </button>
         </div>
       </div>
 
-      {status === 'loading' && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          <SkeletonCard rows={4} />
-          <SkeletonCard rows={4} />
-          <SkeletonCard rows={4} />
-        </div>
-      )}
-
-      {status === 'error' && errorMsg && (
-        <GlassCard className="p-4 border border-red-500/40 bg-red-500/10 flex items-center gap-3 text-xs text-red-700 dark:text-red-200">
-          <AlertTriangle className="w-4 h-4 text-red-500 shrink-0" />
-          <span>{errorMsg}</span>
-        </GlassCard>
-      )}
-
-      {status === 'success' && (
-        <GlassCard className="p-4 border border-emerald-500/40 bg-emerald-500/10 flex items-center gap-3 text-xs text-emerald-700 dark:text-emerald-200">
-          <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-          <span>Plan upgraded and active on your account!</span>
-        </GlassCard>
-      )}
-
-      {status !== 'loading' && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {PLAN_LIST.map((plan) => {
             const isCurrent = currentPlanId === plan.id;
             const highlighted =
@@ -175,7 +113,7 @@ export default function PricingPage() {
                     </div>
                     {billingMode === 'yearly' && plan.id === 'premium_yearly' && (
                       <p className="text-[11px] font-mono text-limebolt-600 dark:text-limebolt-400">
-                        ~₹125/month billed annually
+                        ~₹25/month billed annually
                       </p>
                     )}
                   </div>
@@ -200,22 +138,17 @@ export default function PricingPage() {
                 ) : (
                   <Button
                     variant={highlighted ? 'primary' : 'secondary'}
-                    disabled={isCurrent || status === 'loading'}
+                    disabled={isCurrent}
                     onClick={() => handleCheckout(plan)}
                   >
-                    {status === 'loading' ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Crown className="w-4 h-4" />
-                    )}
-                    <span>{isCurrent ? 'Current Plan Active' : `Upgrade to ${plan.name}`}</span>
+                    <Crown className="w-4 h-4" />
+                    <span>{isCurrent ? 'Current Plan Active' : `Buy ${plan.name} — ${plan.priceDisplay}`}</span>
                   </Button>
                 )}
               </GlassCard>
             );
           })}
         </div>
-      )}
 
       {/* FAQ Accordion */}
       <div className="max-w-3xl space-y-3">

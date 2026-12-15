@@ -1,7 +1,12 @@
-import { extractProductData } from './extractor.js';
+import {
+  extractProductData,
+  resolveFrontProductFormulation,
+  isGymOrSportsNutritionProduct,
+  NON_GYM_PRODUCT_MESSAGE,
+} from './extractor.js';
 import { normalizeExtractedIngredients } from './normalizer.js';
 import { analyzeNormalizedProduct } from './analyzer.js';
-import { normalizeResult } from './resultSchema.js';
+import { normalizeResult, normalizeNutritionSnapshot } from './resultSchema.js';
 
 export const PIPELINE_STAGES = [
   { id: 'Capturing', label: 'Capturing' },
@@ -31,7 +36,6 @@ export async function extractAndMatchPipeline({
   };
 
   notify('Capturing', 'Preparing label images & checking local scan cache...');
-  notify('Reading', 'Reading printed ingredients & nutrition facts...');
   const extracted = await extractProductData({
     files,
     cropRect,
@@ -41,6 +45,7 @@ export async function extractAndMatchPipeline({
     manualProductName,
     fastMode,
     skipCache,
+    onStageChange,
   });
 
   notify('Matching', 'Normalizing ingredients against 300+ supplement dictionary entries...');
@@ -180,4 +185,78 @@ export async function runFullScanPipeline(params = {}) {
     useMLService: params.useMLService ?? true,
   });
   return normalizeResult(analyzed);
+}
+
+/**
+ * Shared direct scan flow (used by Compare photo uploads & automated workflows):
+ * extracts label/photo, validates gym-product scope, resolves front-only formulation if needed,
+ * and scores with live ML /spiking + /score.
+ */
+export async function analyzeUploadedLabelDirect({
+  files = [],
+  barcode = null,
+  manualText = '',
+  userTypedProductName = null,
+  healthProfile = {},
+  onStageChange = null,
+} = {}) {
+  const notify = (stage, message) => {
+    if (typeof onStageChange === 'function') onStageChange(stage, message);
+  };
+
+  const { extracted, normalized } = await extractAndMatchPipeline({
+    files,
+    barcode,
+    manualText,
+    userTypedProductName,
+    onStageChange: notify,
+  });
+
+  const gymCheck = isGymOrSportsNutritionProduct(extracted);
+  if (!gymCheck.valid) {
+    const err = new Error(NON_GYM_PRODUCT_MESSAGE);
+    err.code = 'NON_GYM_PRODUCT';
+    throw err;
+  }
+
+  const recognizedCount = Number(normalized?.recognizedCount || 0);
+  const hasIngredients = (extracted?.ingredients || []).some((s) => String(s || '').trim());
+  const hasBannedToken = (normalized?.items || []).some((i) => i.baseStatus === 'banned_wada');
+  const hasCatalogMatch = Boolean(
+    extracted?.catalogMatchUsed && extracted?.catalogReference?.ingredientsText
+  );
+  const hasFrontIdentity = Boolean(
+    extracted?.missingBackPanel ||
+      extracted?.productName ||
+      extracted?.brand ||
+      (extracted?.category && extracted.category !== 'Unknown') ||
+      hasCatalogMatch
+  );
+  const isNonLabel = extracted?.isProductLabel === false && !hasCatalogMatch && recognizedCount === 0;
+  if (isNonLabel || (!hasBannedToken && !hasIngredients && !hasFrontIdentity)) {
+    const err = new Error(
+      "We couldn't read this label clearly. Try better light and get closer to the ingredients."
+    );
+    err.code = 'UNREADABLE_LABEL';
+    throw err;
+  }
+
+  const nutCheck = normalizeNutritionSnapshot(extracted || {});
+  const needsFormulationLookup =
+    extracted?.isProductLabel !== false &&
+    Boolean(extracted?.productName || extracted?.brand || hasCatalogMatch) &&
+    (extracted?.missingBackPanel ||
+      recognizedCount === 0 ||
+      (recognizedCount < 3 && !nutCheck.hasAnyNutrition));
+
+  const scoringExtraction = needsFormulationLookup
+    ? await resolveFrontProductFormulation(extracted)
+    : extracted;
+
+  return scoreReviewedExtraction({
+    extracted: scoringExtraction,
+    healthProfile,
+    useMLService: true,
+    onStageChange: notify,
+  });
 }

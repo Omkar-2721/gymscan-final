@@ -5,7 +5,7 @@
  * and downloadScanReportPDF exports stable across ResultPage, HistoryPage, SavedPage & tests.
  */
 
-import { BANNED_LIST_DISCLAIMER } from '../data/bannedSubstances.js';
+import { BANNED_LIST_DISCLAIMER, evaluateWadaCompliance } from '../data/bannedSubstances.js';
 import { normalizeResult } from '../scan/resultSchema.js';
 
 function pdfText(value, fallback = 'Unknown') {
@@ -384,6 +384,19 @@ async function buildJsPdfDocument(rawScanResult = {}) {
     y + 8.6
   );
 
+  if (scanResult?.flags?.aminoSpiking) {
+    const sx = pageW - marginX - 39;
+    const sy = y + 3.8;
+    doc.setFillColor(254, 226, 226);
+    doc.setDrawColor(220, 38, 38);
+    doc.setLineWidth(0.7);
+    doc.roundedRect(sx, sy, 35, 7.6, 1.2, 1.2, 'FD');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(6.6);
+    doc.setTextColor(185, 28, 28);
+    doc.text('HIGH AMINO SPIKE', sx + 17.5, sy + 5.0, { align: 'center' });
+  }
+
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9.5);
   doc.setTextColor(15, 23, 42);
@@ -528,6 +541,57 @@ async function buildJsPdfDocument(rawScanResult = {}) {
       by += lines.length * 4 + 1.5;
     }
     y += rowsH + 6;
+  }
+
+  // --- 4B. WADA 2026 COMPLIANCE SCREEN SUMMARY (MAIN USP) ---
+  const wadaSummary =
+    scanResult?.wadaStatus ||
+    evaluateWadaCompliance({
+      ingredients: ings,
+      proprietaryBlends: scanResult?.scanDetails?.proprietaryBlends || [],
+      bannedDetected: bannedList,
+      contaminationDetected: scanResult?.contaminationRisksDetected || [],
+      missingBackPanel: Boolean(scanResult?.missingBackPanel),
+      catalogMatchUsed: Boolean(scanResult?.catalogMatchUsed),
+      rawText: scanResult?.rawText || '',
+    });
+
+  {
+    const wadaPalette =
+      wadaSummary.status === 'WADA_PROHIBITED'
+        ? { bg: [254, 242, 242], border: [220, 38, 38], text: [185, 28, 28] }
+        : wadaSummary.status === 'POTENTIALLY_PROHIBITED_RISK' || wadaSummary.status === 'INGREDIENTS_UNAVAILABLE'
+        ? { bg: [255, 251, 235], border: [217, 119, 6], text: [180, 83, 9] }
+        : { bg: [236, 253, 245], border: [5, 150, 105], text: [6, 95, 70] };
+
+    const subLines = doc.splitTextToSize(pdfText(wadaSummary.subtext, ''), contentW - 10);
+    const monLines = (wadaSummary.monitoringNotices || []).map((m) =>
+      `${pdfText(m.name)}: ${pdfText(m.wadaStatus)}`
+    );
+    const boxH = 14 + subLines.length * 4 + (monLines.length > 0 ? monLines.length * 4 + 3 : 0);
+    ensureSpace(boxH + 4);
+    doc.setFillColor(...wadaPalette.bg);
+    doc.setDrawColor(...wadaPalette.border);
+    doc.setLineWidth(0.5);
+    doc.roundedRect(marginX, y, contentW, boxH, 2.5, 2.5, 'FD');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.setTextColor(...wadaPalette.text);
+    doc.text(
+      pdfText(`WADA 2026 COMPLIANCE SCREEN: ${wadaSummary.badgeLabel}`),
+      marginX + 4,
+      y + 5.8
+    );
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.8);
+    doc.setTextColor(30, 41, 59);
+    doc.text(subLines, marginX + 4, y + 10.5);
+    if (monLines.length > 0) {
+      doc.setFontSize(7.4);
+      doc.setTextColor(71, 85, 105);
+      doc.text(monLines, marginX + 4, y + 10.5 + subLines.length * 4 + 1.5);
+    }
+    y += boxH + 6;
   }
 
   // Contamination Warning Box
@@ -862,64 +926,6 @@ export async function downloadScanReportPDF(scanResult) {
 }
 
 /**
- * Encodes a concise portable audit snapshot into a shareable URL (?report=...).
+ * Re-export URL sharing helpers so all existing callers stay compatible without duplicating logic.
  */
-export function buildShareableReportUrl(scanResult) {
-  const snapshot = {
-    name: scanResult?.name || 'Unknown product',
-    nameSource: scanResult?.nameSource || 'Unknown',
-    brand: scanResult?.brand,
-    category: scanResult?.category,
-    purityScore: scanResult?.purityScore,
-    scoreBlocked: Boolean(scanResult?.scoreBlocked),
-    verdict: scanResult?.verdict,
-    claimedProtein: scanResult?.claimedProtein,
-    sugar: scanResult?.sugar,
-    calories: scanResult?.calories,
-    servingSize: scanResult?.servingSize,
-    bannedSubstancesDetected: (scanResult?.bannedSubstancesDetected || []).slice(0, 5),
-    contaminationRisksDetected: (scanResult?.contaminationRisksDetected || []).slice(0, 5),
-    whyThisScore: (scanResult?.whyThisScore || []).slice(0, 8),
-    ingredientsList: (scanResult?.ingredientsList || []).slice(0, 20).map((i) => ({
-      name: i.name,
-      badge: i.badge,
-      category: i.category,
-      mlClass: i.mlClass,
-      status: i.status,
-      reason: i.reason,
-      unrecognized: i.unrecognized,
-    })),
-    disclaimer: scanResult?.disclaimer || BANNED_LIST_DISCLAIMER,
-  };
-  const json = JSON.stringify(snapshot);
-  const bytes = new TextEncoder().encode(json);
-  let bin = '';
-  for (const b of bytes) bin += String.fromCharCode(b);
-  const b64 = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  const base =
-    typeof window !== 'undefined'
-      ? `${window.location.origin}${window.location.pathname}`
-      : 'http://localhost:3000/';
-  return `${base}?report=${b64}`;
-}
-
-/**
- * Decodes `?report=...` from window.location.search if present.
- */
-export function readSharedReportFromUrl() {
-  if (typeof window === 'undefined') return null;
-  try {
-    const params = new URLSearchParams(window.location.search);
-    const token = params.get('report');
-    if (!token) return null;
-    const b64 = token.replace(/-/g, '+').replace(/_/g, '/');
-    const pad = b64 + '==='.slice((b64.length + 3) % 4);
-    const bin = atob(pad);
-    const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
-    const json = new TextDecoder().decode(bytes);
-    const parsed = JSON.parse(json);
-    return parsed && typeof parsed === 'object' ? { ...parsed, isSharedSnapshot: true } : null;
-  } catch {
-    return null;
-  }
-}
+export { buildShareableReportUrl, readSharedReportFromUrl } from './shareReport.js';

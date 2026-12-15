@@ -3,8 +3,8 @@
  * so repeat scans return instantaneously without wasting API/OCR quota.
  */
 
-const CACHE_VERSION = 'v5';
-const CACHE_STORAGE_KEY = 'gymscan_scan_cache_v5';
+const CACHE_VERSION = 'v7';
+const CACHE_STORAGE_KEY = 'gymscan_scan_cache_v7';
 const MAX_CACHE_ENTRIES = 25;
 
 /**
@@ -65,7 +65,7 @@ export function getCachedExtraction(key) {
 }
 
 export function setCachedExtraction(key, extracted) {
-  if (!key || !extracted || typeof localStorage === 'undefined') return;
+  if (!key || !extracted || extracted.engineUsed === 'none' || typeof localStorage === 'undefined') return;
   try {
     const raw = localStorage.getItem(CACHE_STORAGE_KEY);
     const map = raw ? JSON.parse(raw) : {};

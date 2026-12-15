@@ -11,8 +11,8 @@
  *   6. Adaptive thresholding (Sauvola local integral-image + Otsu global fallback)
  */
 
-export const MAX_IMAGE_SIDE = 2000;
-export const TARGET_MIN_WIDTH = 1350;
+export const MAX_IMAGE_SIDE = 1450;
+export const TARGET_MIN_WIDTH = 1100;
 
 /**
  * Resize raw RGBA buffer using bilinear interpolation.
@@ -59,18 +59,18 @@ export function resizeRGBA(srcData, srcW, srcH, dstW, dstH) {
  * - Downscale if max(width, height) > 2000
  * - Upscale small labels toward ~300 DPI equivalent (min 1100px wide, capped at 2000px)
  */
-export function computeTargetDimensions(width, height) {
+export function computeTargetDimensions(width, height, { maxSide = MAX_IMAGE_SIDE, minWidth = TARGET_MIN_WIDTH } = {}) {
   let w = width;
   let h = height;
-  const maxSide = Math.max(w, h);
+  const currentMaxSide = Math.max(w, h);
 
-  if (maxSide > MAX_IMAGE_SIDE) {
-    const scale = MAX_IMAGE_SIDE / maxSide;
+  if (currentMaxSide > maxSide) {
+    const scale = maxSide / currentMaxSide;
     w = Math.round(w * scale);
     h = Math.round(h * scale);
-  } else if (w < TARGET_MIN_WIDTH) {
-    const maxScale = w < 420 ? 6.0 : w < 700 ? 4.0 : 2.6;
-    const scale = Math.min(maxScale, TARGET_MIN_WIDTH / Math.max(1, w), MAX_IMAGE_SIDE / Math.max(1, maxSide));
+  } else if (w < minWidth) {
+    const maxScale = w < 420 ? 5.0 : w < 700 ? 3.5 : 2.2;
+    const scale = Math.min(maxScale, minWidth / Math.max(1, w), maxSide / Math.max(1, currentMaxSide));
     if (scale > 1.05) {
       w = Math.round(w * scale);
       h = Math.round(h * scale);
@@ -446,11 +446,31 @@ export function applySauvolaThreshold(gray, width, height, radius = 14, k = 0.2)
  *   2. high_contrast
  *   3. thresholded (Sauvola + Otsu)
  */
-export function buildPreprocessedVariantsFromRGBA(rawRGBA, srcWidth, srcHeight) {
-  const { width, height } = computeTargetDimensions(srcWidth, srcHeight);
+export function buildPreprocessedVariantsFromRGBA(rawRGBA, srcWidth, srcHeight, { fastPreview = false } = {}) {
+  const { width, height } = computeTargetDimensions(srcWidth, srcHeight, {
+    maxSide: fastPreview ? 960 : MAX_IMAGE_SIDE,
+    minWidth: fastPreview ? 720 : TARGET_MIN_WIDTH,
+  });
   const resizedRGBA = resizeRGBA(rawRGBA, srcWidth, srcHeight, width, height);
 
   let gray = rgbaToGrayscale(resizedRGBA, width, height);
+  if (fastPreview) {
+    const fastContrast = applyCLAHE(gray, width, height, 6, 2.6);
+    return {
+      width,
+      height,
+      skewAngle: 0,
+      variants: [
+        {
+          id: 'high_contrast',
+          label: 'Fast Live Contrast',
+          psm: '6',
+          rgba: grayscaleToRGBA(fastContrast, width, height),
+        },
+      ],
+    };
+  }
+
   const skewAngle = estimateSkewAngle(gray, width, height);
   if (skewAngle !== 0) {
     gray = rotateGrayscale(gray, width, height, skewAngle);
@@ -697,7 +717,10 @@ export async function preprocessImageInBrowser(imageSource, cropRect = null) {
         id: v.id,
         label: v.label,
         psm: v.psm,
-        dataUrl: vCanvas.toDataURL('image/png'),
+        dataUrl:
+          v.id === 'thresholded'
+            ? vCanvas.toDataURL('image/png')
+            : vCanvas.toDataURL('image/jpeg', 0.9),
       };
     });
 

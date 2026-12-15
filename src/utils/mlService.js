@@ -9,8 +9,8 @@
 import { scanTextForBannedAndContamination, BANNED_LIST_DISCLAIMER } from '../data/bannedSubstances.js';
 import { getFreshIdToken } from '../lib/apiClient.js';
 
-const ML_TIMEOUT_MS = 7000;
-const HEALTH_TIMEOUT_MS = 3500;
+const ML_TIMEOUT_MS = 10000;
+const HEALTH_TIMEOUT_MS = 2500;
 const EASYOCR_TIMEOUT_MS = 25000;
 
 export function getMlBaseUrl() {
@@ -415,43 +415,16 @@ export async function analyzeWithMLPipeline({ rawText, localResult }) {
     const hasPropBlend =
       spikingData.features?.has_proprietary_blend === 1 ||
       (localResult.scanDetails?.proprietaryBlends?.length || 0) > 0;
-    const blendTransparency = hasPropBlend ? 0.2 : 1.0;
+    const blendHasDose = (localResult.scanDetails?.proprietaryBlends || []).some((b) => b?.totalAmount);
+    const blendTransparency = hasPropBlend ? (blendHasDose ? 0.45 : 0.15) : 1.0;
 
-    // For ingredient-only isolates/wheys without nutrition table printed, estimate macro proxy safely
-    let scoreProtein = proteinVal;
-    let scorePercent =
+    // Never fabricate guessed 25g/12g/16g protein or 83%/28%/48% defaults when macros are missing; pass 0 cleanly.
+    const scoreProtein = proteinVal ?? 0;
+    const scorePercent =
       proteinVal != null && servingVal != null
         ? Number(((proteinVal / Math.max(1, servingVal)) * 100).toFixed(2))
-        : null;
-    let scoreSugar = sugarVal;
-
-    // Detect clean intact protein or sugary mass gainer clues if macros weren't on cropped ingredient label
-    if (scoreProtein == null && !isZeroProteinCat) {
-      const hasIsolate = mappedIngredientsList.some((i) =>
-        /isolate|hydrolyzed whey/i.test(i.name || '')
-      );
-      const hasSugarFiller = mappedIngredientsList.some((i) =>
-        /maltodextrin|dextrose|corn syrup|sucrose|fructose/i.test(i.name || '')
-      );
-      if (hasSugarFiller) {
-        scoreProtein = 12;
-        scorePercent = 28;
-        scoreSugar = scoreSugar ?? 14;
-      } else if (hasIsolate && harmfulCount === 0 && spikingProb < 0.25) {
-        scoreProtein = 25;
-        scorePercent = 83;
-        scoreSugar = scoreSugar ?? 1;
-      } else {
-        // Conservative default treated as average/risk, NEVER safe isolate
-        scoreProtein = 16;
-        scorePercent = 48;
-        scoreSugar = scoreSugar ?? 5;
-      }
-    } else if (isZeroProteinCat) {
-      scoreProtein = scoreProtein ?? 0;
-      scorePercent = 0;
-      scoreSugar = scoreSugar ?? 0;
-    }
+        : 0;
+    const scoreSugar = sugarVal ?? 0;
 
     const scoreRes = await fetchWithTimeout(`${baseUrl}/score`, {
       method: 'POST',

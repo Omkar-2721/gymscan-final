@@ -29,14 +29,14 @@ const PLAN_CATALOG = {
   pro_monthly: {
     id: 'pro_monthly',
     name: 'Pro Athlete (Monthly)',
-    amount: 19900,
+    amount: 9900,
     currency: 'INR',
     billingCycle: 'monthly',
   },
   premium_yearly: {
     id: 'premium_yearly',
     name: 'Premium Elite (Yearly)',
-    amount: 149900,
+    amount: 29900,
     currency: 'INR',
     billingCycle: 'yearly',
   },
@@ -82,7 +82,7 @@ function resolveServerPlan({ planId, amount, currency }) {
   return null;
 }
 
-export function createApp({ authMiddleware = defaultRequireAuth } = {}) {
+export function createApp({ authMiddleware = defaultRequireAuth, scanRouter = null } = {}) {
   const ML_SERVICE_URL = (process.env.ML_SERVICE_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
   const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:3000';
   const adminStatus = initFirebaseAdmin();
@@ -116,7 +116,7 @@ export function createApp({ authMiddleware = defaultRequireAuth } = {}) {
   );
 
   // Mount Vision Extraction routes (requires verified Firebase user on POST /extract)
-  app.use('/api/scan', createScanRouter(authMiddleware));
+  app.use('/api/scan', scanRouter || createScanRouter(authMiddleware));
   app.use(express.json({ limit: '5mb' }));
 
   // Public system health endpoint
@@ -308,6 +308,56 @@ export function createApp({ authMiddleware = defaultRequireAuth } = {}) {
     }
   });
 
+  // Protected UPI QR Confirmation Endpoint (server-authoritative ₹99 / ₹299 plan activation via UTR)
+  app.post('/api/payment/upi-confirm', authMiddleware, paymentRateLimiter, async (req, res, next) => {
+    try {
+      const { planId, utr, payerName } = req.body || {};
+      const plan = resolveServerPlan({ planId });
+      if (!plan) {
+        return res.status(400).json({
+          success: false,
+          error: 'Invalid or unsupported plan. Choose pro_monthly or premium_yearly.',
+        });
+      }
+
+      const cleanUtr = String(utr || '').trim().replace(/\s+/g, '');
+      if (!/^[a-zA-Z0-9_-]{8,35}$/.test(cleanUtr)) {
+        return res.status(400).json({
+          success: false,
+          error: 'Enter a valid UPI Transaction / UTR Reference ID (8–35 characters).',
+        });
+      }
+
+      const orderId = `upi_ord_${Date.now()}`;
+      const paymentId = `upi_${cleanUtr}`;
+      const verifiedAt = new Date().toISOString();
+
+      await activateUserPaidPlan(req.user.uid, req.user.email, {
+        plan,
+        orderId,
+        paymentId,
+        method: 'upi_qr',
+        payerName: String(payerName || '').trim().slice(0, 60) || undefined,
+        verifiedAt,
+      });
+
+      return res.status(200).json({
+        success: true,
+        method: 'upi_qr',
+        orderId,
+        paymentId,
+        utr: cleanUtr,
+        planId: plan.id,
+        planName: plan.name,
+        amount: plan.amount,
+        currency: plan.currency,
+        verifiedAt,
+      });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
   // ML Proxy: GET /api/ml/health stays public for system status indicator; all ML inference endpoints require verified auth
   app.use(
     '/api/ml',
@@ -389,14 +439,20 @@ async function logStartupDiagnostics() {
 
   console.log('--- GymScan Server Startup Diagnostics ---');
   console.log(
-    `[Startup] Gemini Vision   : ${
+    `[API] Gemini Vision       : ${
       geminiLive.liveReady
         ? `READY (${geminiLive.detail})`
-        : `${geminiLive.status.toUpperCase()} (${geminiLive.detail})`
+        : `${String(geminiLive.status || 'unknown').toUpperCase()} (${geminiLive.detail})`
     }`
   );
+  if (geminiLive.lastTestResult) {
+    const t = geminiLive.lastTestResult;
+    console.log(
+      `[API] Gemini /gemini-test : ok=${t.ok} model=${t.model || 'none'} latencyMs=${t.latencyMs}ms reason=${t.reason}`
+    );
+  }
   console.log(
-    `[Startup] Firebase Admin  : ${
+    `[API] Firebase Admin      : ${
       adminStatus.configured
         ? 'READY (token verification active)'
         : devSkip
@@ -404,7 +460,7 @@ async function logStartupDiagnostics() {
         : 'UNCONFIGURED (protected routes return 503 auth_not_configured)'
     }`
   );
-  console.log(`[Startup] ML Service      : ${mlStatusText}`);
+  console.log(`[API] ML Service          : ${mlStatusText}`);
   console.log('------------------------------------------');
 }
 

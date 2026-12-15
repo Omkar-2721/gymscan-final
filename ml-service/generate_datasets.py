@@ -107,6 +107,58 @@ def build_ingredients_dataset() -> Path:
         ("bioperine black pepper extract", "beneficial", "Natural nutrient absorption enhancer"),
         ("coconut water powder", "beneficial", "Natural potassium hydration base"),
         ("tart cherry extract", "beneficial", "Polyphenol recovery support extract"),
+        ("whey protein isolate 90%", "beneficial", "High-purity 90% cross-flow isolated whey protein"),
+        ("whey protein isolate (milk)", "beneficial", "Clean intact dairy protein isolate"),
+        ("hydrolyzed whey peptides", "beneficial", "Fast-absorbing enzymatically hydrolyzed whey fractions"),
+        ("whey protein concentrate 80%", "beneficial", "Standard 80% intact whey concentrate"),
+        ("milk protein isolate (mpi)", "beneficial", "Complete native whey and casein isolate"),
+        ("fermented pea protein isolate", "beneficial", "Clean fermented plant protein isolate"),
+        ("mung bean protein isolate", "beneficial", "Hypoallergenic plant-based complete protein"),
+        ("watermelon seed protein", "beneficial", "Plant seed protein source"),
+        ("creatine hcl", "beneficial", "Acid-buffered soluble creatine hydrochloride"),
+        ("creapure (creatine monohydrate)", "beneficial", "German-grade 99.99% pure creatine monohydrate"),
+        ("carnosyn beta-alanine", "beneficial", "Patented intracellular carnosine buffer"),
+        ("beta-alanine", "beneficial", "Intracellular muscle acidity buffer supporting endurance"),
+        ("nitrosigine", "beneficial", "Bonded arginine silicate nitric oxide booster"),
+        ("agmatine sulfate", "beneficial", "Nitric oxide synthase modulator"),
+        ("astragin", "beneficial", "Panax notoginseng & astragalus absorption complex"),
+        ("l-ornithine", "beneficial", "Urea-cycle ammonia clearance amino acid"),
+        ("electrolytes (sodium, potassium, magnesium)", "beneficial", "Essential hydration mineral blend"),
+        ("potassium citrate", "beneficial", "Clean bioavailable potassium electrolyte"),
+        ("magnesium bisglycinate", "beneficial", "Chelated calm recovery magnesium"),
+        ("zinc bisglycinate", "beneficial", "Chelated recovery mineral"),
+        ("vitamin c (ascorbic acid)", "beneficial", "Antioxidant immune vitamin"),
+        ("vitamin e (d-alpha tocopherol)", "beneficial", "Natural fat-soluble antioxidant"),
+        ("folate (l-methylfolate)", "beneficial", "Bioactive methylated B9 vitamin"),
+        ("niacinamide (vitamin b3)", "beneficial", "NAD+ precursor metabolic vitamin"),
+        ("pantothenic acid (vitamin b5)", "beneficial", "Coenzyme A energy vitamin"),
+        ("pyridoxal 5-phosphate", "beneficial", "Active coenzyme form of vitamin B6"),
+        ("protease enzyme", "beneficial", "Protein-hydrolyzing digestive enzyme"),
+        ("amylase enzyme", "beneficial", "Carbohydrate digestive enzyme"),
+        ("lipase enzyme", "beneficial", "Lipid digestive enzyme"),
+        ("cellulase enzyme", "beneficial", "Plant fiber digestive enzyme"),
+        ("fructooligosaccharides (fos)", "beneficial", "Prebiotic gut fiber"),
+        ("steviol glycosides (ins 960)", "beneficial", "Natural stevia plant sweetener"),
+        ("e960", "beneficial", "Steviol glycosides natural sweetener"),
+        ("ins 960", "beneficial", "Steviol glycosides natural sweetener"),
+        ("sunflower lecithin (e322)", "beneficial", "Non-GMO hexane-free powder emulsifier"),
+        ("organic cocoa powder", "beneficial", "Clean unalkalized cacao flavoring"),
+        ("dutch processed cocoa", "beneficial", "Standard dark chocolate flavoring"),
+        ("coconut milk powder", "beneficial", "Clean plant lipid creaminess carrier"),
+        ("safflower oil powder", "beneficial", "Plant oil source"),
+        ("lion's mane mushroom extract", "beneficial", "Nootropic cognitive support extract"),
+        ("bacopa monnieri extract", "beneficial", "Standardized memory & focus herb"),
+        ("phosphatidylserine", "beneficial", "Cortisol and focus phospholipid"),
+        ("rhodiola extract", "beneficial", "Adaptogen supporting mental endurance"),
+        ("curcumin extract", "beneficial", "Bioavailable anti-inflammatory turmeric extract"),
+        ("coq10 ubiquinone", "beneficial", "Mitochondrial ATP electron transport cofactor"),
+        ("hyaluronic acid", "beneficial", "Joint hydration glycosaminoglycan"),
+        ("glucosamine sulfate", "beneficial", "Cartilage structural amino sugar"),
+        ("chondroitin sulfate", "beneficial", "Joint cushioning proteoglycan"),
+        ("msm (methylsulfonylmethane)", "beneficial", "Organic sulfur joint support compound"),
+        ("spirulina powder", "beneficial", "Nutrient-dense blue-green microalgae"),
+        ("chlorella powder", "beneficial", "Chlorophyll-rich green superfood algae"),
+        ("matcha green tea powder", "beneficial", "Natural catechin & L-theanine energy source"),
 
         # --- NEUTRAL (Standard culinary thickeners, flavors, minerals, processing aids) ---
         ("water", "neutral", "Standard hydration base"),
@@ -169,6 +221,48 @@ def build_ingredients_dataset() -> Path:
         ("natural caramel flavor", "neutral", "Standard flavor compound"),
         ("rice crispies", "neutral", "Puffed rice texture inclusion"),
         ("corn starch", "neutral", "Standard culinary thickener"),
+        ("soy lecithin (ins 322)", "neutral", "Common soy-derived instantizing emulsifier"),
+        ("e322", "neutral", "Lecithin emulsifier"),
+        ("ins 322", "neutral", "Lecithin emulsifier"),
+        ("xanthan gum (ins 415)", "neutral", "Common soluble stabilizer"),
+        ("e415", "neutral", "Xanthan gum thickener"),
+        ("ins 415", "neutral", "Xanthan gum thickener"),
+        ("guar gum (e412)", "neutral", "Plant-based thickening fiber"),
+        ("e412", "neutral", "Guar gum stabilizer"),
+        ("e466", "neutral", "Sodium carboxymethyl cellulose stabilizer"),
+        ("sodium carboxymethyl cellulose", "neutral", "Common suspension thickener"),
+        ("citric acid (ins 330)", "neutral", "Standard food acidulant"),
+        ("e330", "neutral", "Citric acid acidity regulator"),
+        ("ins 330", "neutral", "Citric acid acidity regulator"),
+        ("silicon dioxide (e551)", "neutral", "Standard anti-caking flow agent"),
+        ("e551", "neutral", "Silicon dioxide anti-caking agent"),
+        ("ins 551", "neutral", "Silicon dioxide anti-caking agent"),
+        ("calcium silicate (e552)", "neutral", "Anti-caking powder agent"),
+        ("sodium bicarbonate", "neutral", "Buffering mineral salt"),
+        ("sodium citrate", "neutral", "Electrolyte acidity buffer"),
+        ("dipotassium phosphate", "neutral", "Mineral acidity buffer"),
+        ("disodium phosphate", "neutral", "Mineral buffering agent"),
+        ("nature identical flavouring substances", "neutral", "Standard commercial food flavor"),
+        ("natural and nature identical flavors", "neutral", "Standard commercial food flavor"),
+        ("permitted natural flavors", "neutral", "Standard food flavoring"),
+        ("common salt", "neutral", "Standard sodium chloride seasoning"),
+        ("iodized salt", "neutral", "Standard dietary salt"),
+        ("edible common salt", "neutral", "Standard mineral salt"),
+        ("skimmed milk solids", "neutral", "Dairy solids carrier"),
+        ("milk solids", "neutral", "Standard dairy carrier"),
+        ("coffee chicory extract", "neutral", "Natural coffee flavor base"),
+        ("caramel flavor", "neutral", "Standard flavor compound"),
+        ("chocolate flavor", "neutral", "Standard cocoa flavoring"),
+        ("vanilla extract", "neutral", "Standard botanical vanilla flavor"),
+        ("strawberry powder", "neutral", "Natural fruit flavoring powder"),
+        ("mango fruit powder", "neutral", "Natural fruit flavoring powder"),
+        ("beetroot powder", "neutral", "Natural plant red colorant"),
+        ("annatto extract", "neutral", "Natural orange botanical color"),
+        ("chlorophyllin", "neutral", "Natural green plant pigment"),
+        ("microcrystalline cellulose (e460)", "neutral", "Plant fiber capsule excipient"),
+        ("magnesium stearate (e470b)", "neutral", "Tableting lubricant"),
+        ("hydroxypropyl methylcellulose", "neutral", "Plant-derived vegan capsule shell"),
+        ("tocopherols", "neutral", "Natural vitamin E antioxidant"),
 
         # --- HARMFUL (Amino-spiking agents, heavy glycemic fillers, banned/suspect dyes, artificial sweeteners, trans/palm oils) ---
         ("glycine", "harmful", "Cheap non-essential amino acid often used for nitrogen amino spiking"),
@@ -238,6 +332,61 @@ def build_ingredients_dataset() -> Path:
         ("corn maltodextrin", "harmful", "Refined high-GI corn bulking filler"),
         ("fructose syrup", "harmful", "Added refined fructose sweetener"),
         ("whey nitrogen booster", "harmful", "Suspect non-protein nitrogen filler"),
+        ("sucralose (ins 955)", "harmful", "High-intensity synthetic sweetener"),
+        ("ins 955", "harmful", "Sucralose artificial sweetener"),
+        ("acesulfame k (ins 950)", "harmful", "Synthetic artificial sweetener"),
+        ("ins 950", "harmful", "Acesulfame potassium artificial sweetener"),
+        ("acesulfame-k", "harmful", "Synthetic artificial sweetener"),
+        ("aspartame (ins 951)", "harmful", "Synthetic dipeptide sweetener"),
+        ("ins 951", "harmful", "Aspartame artificial sweetener"),
+        ("sodium cyclamate", "harmful", "Banned/restricted synthetic sweetener (E952)"),
+        ("e952", "harmful", "Cyclamate synthetic sweetener"),
+        ("e954", "harmful", "Saccharin synthetic sweetener"),
+        ("e965", "harmful", "Maltitol sugar alcohol causing GI distress"),
+        ("ins 965", "harmful", "Maltitol polyol"),
+        ("carrageenan (e407)", "harmful", "Inflammatory seaweed thickener"),
+        ("e407", "harmful", "Carrageenan thickener"),
+        ("ins 407", "harmful", "Carrageenan thickener"),
+        ("polysorbate 80", "harmful", "Synthetic emulsifier (E433) linked to gut barrier disruption"),
+        ("e433", "harmful", "Polysorbate 80 synthetic emulsifier"),
+        ("e110", "harmful", "Sunset Yellow synthetic azo dye"),
+        ("ins 110", "harmful", "Sunset Yellow synthetic dye"),
+        ("ins 129", "harmful", "Allura Red synthetic dye"),
+        ("ins 102", "harmful", "Tartrazine synthetic yellow dye"),
+        ("carmoisine", "harmful", "Synthetic red azo dye (E122)"),
+        ("e122", "harmful", "Carmoisine synthetic azo dye"),
+        ("e124", "harmful", "Ponceau 4R synthetic red dye"),
+        ("ponceau 4r", "harmful", "Synthetic red food dye"),
+        ("e133", "harmful", "Brilliant Blue synthetic color"),
+        ("ins 133", "harmful", "Brilliant Blue synthetic color"),
+        ("e150d", "harmful", "Sulfite ammonia caramel color class IV"),
+        ("caramel color (e150d)", "harmful", "Sulfite ammonia caramel color"),
+        ("e211", "harmful", "Sodium benzoate preservative"),
+        ("ins 211", "harmful", "Sodium benzoate preservative"),
+        ("e202", "harmful", "Potassium sorbate preservative"),
+        ("e320", "harmful", "BHA synthetic preservative"),
+        ("e321", "harmful", "BHT synthetic preservative"),
+        ("tbhq", "harmful", "Tertiary butylhydroquinone synthetic oil preservative (E319)"),
+        ("palm olein", "harmful", "Refined low-cost palm oil fraction"),
+        ("refined palm oil", "harmful", "Processed saturated palm oil filler"),
+        ("vegetable shortening", "harmful", "Processed hydrogenated fat carrier"),
+        ("dextrose monohydrate", "harmful", "Refined simple glucose filler"),
+        ("maltodextrin (maize)", "harmful", "High-GI cornstarch filler"),
+        ("sugar (sucrose)", "harmful", "Added refined table sugar"),
+        ("refined sugar", "harmful", "Added glycemic sucrose"),
+        ("l-glycine (free form)", "harmful", "Free glycine inflating protein assay"),
+        ("taurine (free form)", "harmful", "Free taurine inflating Kjeldahl nitrogen"),
+        ("beta-alanine amino spike", "harmful", "Free amino acid diluting intact protein"),
+        ("creatine amino spike", "harmful", "Nitrogenous creatine added to whey to inflate crude protein"),
+        ("hydrolyzed collagen", "harmful", "Incomplete protein lacking tryptophan often used to pad whey labels"),
+        ("yohimbe bark extract", "harmful", "Stimulant alkaloid risk causing tachycardia & blood-pressure spikes"),
+        ("yohimbine hcl", "harmful", "High-risk alpha-2 adrenergic stimulant"),
+        ("rauwolfia vomitoria extract", "harmful", "Contains alpha-yohimbine stimulant"),
+        ("alpha yohimbine", "harmful", "Potent rauwolscine stimulant"),
+        ("rauwolscine", "harmful", "Potent yohimbine stereoisomer stimulant"),
+        ("sinefrina", "harmful", "Synephrine stimulant alias"),
+        ("theophylline", "harmful", "Bronchodilator xanthine stimulant"),
+        ("phenethylamine hcl", "harmful", "Short-acting CNS stimulant"),
 
         # --- BANNED_WADA (Public WADA Prohibited List categories — MUST re-check official WADA list) ---
         ("dmaa", "banned_wada", "WADA S6 Prohibited Stimulant: 1,3-Dimethylamylamine (cardiovascular & doping risk)"),
@@ -310,6 +459,128 @@ def build_ingredients_dataset() -> Path:
         ("tadalafil", "banned_wada", "Undeclared prescription PDE5 inhibitor adulterant"),
         ("sildenafil", "banned_wada", "Undeclared prescription PDE5 inhibitor adulterant"),
         ("tribulus terrestris", "harmful", "Athlete contamination risk herb (flagged by anti-doping bodies)"),
+        ("1,4-dimethylamylamine", "banned_wada", "WADA S6 Prohibited Stimulant (DMAA isomer)"),
+        ("methylhexaneamine", "banned_wada", "WADA S6 Prohibited Stimulant (DMAA)"),
+        ("forthane", "banned_wada", "WADA S6 Prohibited Stimulant (DMAA legacy alias)"),
+        ("floradrene", "banned_wada", "WADA S6 Prohibited Stimulant"),
+        ("dmha (2-aminoisoheptane)", "banned_wada", "WADA S6 Prohibited Stimulant"),
+        ("aconite extract", "banned_wada", "Contains higenamine (WADA S3 Prohibited Beta-2 Agonist)"),
+        ("tinospora crispa", "banned_wada", "Botanical source of WADA S3 prohibited higenamine"),
+        ("nandina domestica", "banned_wada", "Botanical source of higenamine"),
+        ("lotus plumule extract", "banned_wada", "Source of WADA S3 prohibited higenamine"),
+        ("ephedra viridis", "banned_wada", "Botanical source of prohibited ephedrine"),
+        ("synephrine hcl", "harmful", "WADA 2026 Monitoring Program stimulant (not prohibited, but high cardiac/contamination caution)"),
+        ("citrus aurantium (synephrine)", "harmful", "Botanical source of synephrine under WADA 2026 Monitoring Program"),
+        ("s-23", "banned_wada", "WADA S1 Prohibited Anabolic SARM"),
+        ("acp-105", "banned_wada", "WADA S1 Prohibited Anabolic SARM"),
+        ("s-4 (andarine)", "banned_wada", "WADA S1 Prohibited Anabolic SARM"),
+        ("mk-2866 (ostarine)", "banned_wada", "WADA S1 Prohibited Anabolic SARM"),
+        ("rad-140 (testolone)", "banned_wada", "WADA S1 Prohibited Anabolic SARM"),
+        ("gw-501516", "banned_wada", "WADA S4 Prohibited Metabolic Modulator"),
+        ("sr-9009", "banned_wada", "WADA S4 Prohibited Metabolic Modulator"),
+        ("7-keto dhea", "banned_wada", "WADA S1 Prohibited Anabolic Prohormone metabolite"),
+        ("epiandrosterone", "banned_wada", "WADA S1 Prohibited Anabolic Prohormone"),
+        ("turkesterone (adulteration risk)", "harmful", "Often contaminated or inaccurately dosed ecdysteroid"),
+        ("ecdysterone (monitored)", "harmful", "WADA Monitoring Program compound"),
+        ("oxandrolone", "banned_wada", "WADA S1 Prohibited Anabolic Steroid"),
+        ("stanozolol", "banned_wada", "WADA S1 Prohibited Anabolic Steroid"),
+        ("methandienone", "banned_wada", "WADA S1 Prohibited Anabolic Steroid"),
+        ("boldenone", "banned_wada", "WADA S1 Prohibited Anabolic Steroid"),
+        ("spironolactone", "banned_wada", "WADA S5 Prohibited Diuretic / Masking Agent"),
+        ("bumetanide", "banned_wada", "WADA S5 Prohibited Loop Diuretic"),
+        ("torasemide", "banned_wada", "WADA S5 Prohibited Diuretic"),
+        ("tamoxifen", "banned_wada", "WADA S4 Prohibited Anti-Estrogen SERM"),
+        ("clomiphene", "banned_wada", "WADA S4 Prohibited SERM"),
+        ("anastrozole", "banned_wada", "WADA S4 Prohibited Aromatase Inhibitor"),
+        ("letrozole", "banned_wada", "WADA S4 Prohibited Aromatase Inhibitor"),
+        ("exemestane", "banned_wada", "WADA S4 Prohibited Aromatase Inhibitor"),
+        ("picamilon", "banned_wada", "Undeclared GABA-niacin drug ingredient flagged by FDA"),
+        ("phenibut", "banned_wada", "Unapproved CNS depressant adulterant"),
+        ("tianeptine", "banned_wada", "Unapproved antidepressant adulterant"),
+        ("vinpocetine", "harmful", "Restricted vasodilator compound in sports nutrition"),
+        ("hordenine hcl", "banned_wada", "WADA-restricted sympathomimetic alkaloid"),
+        ("halostachys capsica", "banned_wada", "Botanical source of restricted beta-phenethylamines"),
+        ("dinitrophenol (dnp)", "banned_wada", "Lethal industrial metabolic uncoupler"),
+        ("2,4-dinitrophenol", "banned_wada", "Toxic banned fat-loss compound"),
+        # --- WADA 2026 S0/S1/S2/S4/S6/S7/S8 EXPANSION ---
+        ("bpc-157", "banned_wada", "WADA 2026 S0 Non-Approved Substance (experimental peptide)"),
+        ("body protection compound 157", "banned_wada", "WADA 2026 S0 Non-Approved Substance (BPC-157)"),
+        ("cjc-1295", "banned_wada", "WADA 2026 S2 Prohibited Growth Hormone Releasing Factor"),
+        ("ipamorelin", "banned_wada", "WADA 2026 S2 Prohibited Growth Hormone Secretagogue"),
+        ("ghrp-6", "banned_wada", "WADA 2026 S2 Prohibited Growth Hormone Releasing Peptide"),
+        ("ghrp-2", "banned_wada", "WADA 2026 S2 Prohibited Growth Hormone Releasing Peptide"),
+        ("hexarelin", "banned_wada", "WADA 2026 S2 Prohibited Growth Hormone Secretagogue"),
+        ("aod-9604", "banned_wada", "WADA 2026 S2 Prohibited hGH Peptide Fragment"),
+        ("tb-500", "banned_wada", "WADA 2026 S2 Prohibited Thymosin Beta-4 peptide"),
+        ("thymosin beta-4", "banned_wada", "WADA 2026 S2 Prohibited Peptide Hormone"),
+        ("meldonium", "banned_wada", "WADA 2026 S4 Prohibited Metabolic Modulator"),
+        ("mildronate", "banned_wada", "WADA 2026 S4 Prohibited Metabolic Modulator (Meldonium)"),
+        ("trimetazidine", "banned_wada", "WADA 2026 S4 Prohibited Metabolic Modulator"),
+        ("bam15", "banned_wada", "WADA 2026 S4 Prohibited Mitochondrial Uncoupler"),
+        ("mots-c", "banned_wada", "WADA 2026 S4 Prohibited AMPK-activating Peptide"),
+        ("aicar", "banned_wada", "WADA 2026 S4 Prohibited AMPK Activator"),
+        ("sr9011", "banned_wada", "WADA 2026 S4 Prohibited Rev-ErbA Agonist"),
+        ("salbutamol", "banned_wada", "WADA 2026 S3 Prohibited Beta-2 Agonist outside therapeutic limits"),
+        ("tetrahydrocannabinol", "banned_wada", "WADA 2026 S8 Prohibited Cannabinoid In-Competition"),
+        ("delta-9-thc", "banned_wada", "WADA 2026 S8 Prohibited Cannabinoid"),
+        ("tramadol", "banned_wada", "WADA 2026 S7 Prohibited Narcotic In-Competition"),
+        ("tuaminoheptane", "banned_wada", "WADA 2026 S6 Prohibited Stimulant"),
+        ("oxilofrine", "banned_wada", "WADA 2026 S6 Prohibited Stimulant (methylsynephrine)"),
+        ("bmpea", "banned_wada", "WADA 2026 S6 Prohibited Amphetamine-isomer Stimulant"),
+        ("modafinil", "banned_wada", "WADA 2026 S6 Prohibited Wakefulness Stimulant"),
+        ("adrafinil", "banned_wada", "WADA 2026 S6 Prohibited Stimulant prodrug"),
+        ("yk-11", "banned_wada", "WADA 2026 S1 Prohibited Steroidal SARM"),
+        ("ligandrol lgd-4033", "banned_wada", "WADA 2026 S1 Prohibited Anabolic SARM"),
+        ("ibutamoren mk-677", "banned_wada", "WADA 2026 S2 Prohibited GH Secretagogue"),
+        # --- ELECTROLYTES, RTD SHAKES, VITAMINS & BOTANICALS EXPANSION ---
+        ("purified water", "neutral", "Standard liquid RTD beverage base"),
+        ("milk solids", "beneficial", "Complete dairy protein and calcium base in RTD shakes"),
+        ("cultured buttermilk solids", "beneficial", "Fermented dairy RTD beverage base"),
+        ("gellan gum", "neutral", "Hydrocolloid suspension stabilizer (E418)"),
+        ("locust bean gum", "neutral", "Natural seed thickener and RTD stabilizer (E410)"),
+        ("trisodium citrate", "beneficial", "Buffering sodium electrolyte salt (E331)"),
+        ("tripotassium citrate", "beneficial", "Alkalinizing potassium hydration salt"),
+        ("dipotassium phosphate", "neutral", "Buffering electrolyte phosphate salt (E340)"),
+        ("disodium phosphate", "neutral", "Dairy shake buffering salt (E339)"),
+        ("magnesium sulfate", "neutral", "Electrolyte magnesium sulfate salt"),
+        ("magnesium malate", "beneficial", "Bioavailable magnesium malate electrolyte"),
+        ("calcium lactate", "beneficial", "Absorbable calcium hydration salt"),
+        ("zinc sulfate", "beneficial", "Immune & recovery trace zinc mineral"),
+        ("dextrose monohydrate", "neutral", "Fast-absorbing hydration & carbohydrate monomer"),
+        ("vitamin k1", "beneficial", "Essential fat-soluble K1 vitamin"),
+        ("vitamin k2 mk-7", "beneficial", "Bioactive menaquinone-7 vitamin"),
+        ("thiamine mononitrate", "beneficial", "Vitamin B1 energy cofactor"),
+        ("riboflavin", "beneficial", "Vitamin B2 cellular energy cofactor"),
+        ("biotin", "beneficial", "Vitamin B7 macronutrient metabolism cofactor"),
+        ("selenomethionine", "beneficial", "Bioavailable selenium trace mineral"),
+        ("copper bisglycinate", "beneficial", "Chelated trace copper cofactor"),
+        ("chromium picolinate", "neutral", "Glucose metabolism trace mineral"),
+        ("forskolin", "neutral", "Botanical thermogenic cAMP activator"),
+        ("theobromine", "neutral", "Smooth cocoa methylxanthine stimulant"),
+        ("huperzine a", "beneficial", "Nootropic acetylcholine focus compound"),
+        ("green coffee bean extract", "neutral", "Natural chlorogenic acid and caffeine botanical"),
+        ("garcinia cambogia extract", "neutral", "Botanical fruit extract with hydroxycitric acid"),
+        ("conjugated linoleic acid", "neutral", "Fatty acid isomer weight-management lipid"),
+        ("capsicum extract", "neutral", "Thermogenic cayenne capsaicinoid extract"),
+        ("cannabidiol (cbd isolate)", "beneficial", "WADA 2026 S8 explicit CBD recovery exception (ensure THC-free purity)"),
+        ("synthetic caffeine", "neutral", "Legal CNS ergogenic compound (monitored under WADA Monitoring Program)"),
+        ("fd&c red 40", "harmful", "Synthetic azo food colorant (E129)"),
+        ("fd&c yellow 5", "harmful", "Synthetic tartrazine azo dye (E102)"),
+        ("fd&c blue 1", "harmful", "Synthetic brilliant blue food dye (E133)"),
+        ("acesulfame potassium", "harmful", "Artificial zero-calorie sweetener (E950)"),
+        ("sucralose", "harmful", "High-intensity artificial chlorocarbon sweetener (E955)"),
+        ("aspartame", "harmful", "Artificial dipeptide sweetener (E951)"),
+        ("high fructose corn syrup", "harmful", "Refined high-fructose liquid sugar"),
+        ("partially hydrogenated vegetable oil", "harmful", "Artificial trans-fat industrial lipid"),
+        # --- UNSEEN AMINO-SPIKING COMPOUNDS & MATRIX DISGUISES ---
+        ("l-glutamine peptide blend", "harmful", "Nitrogen-inflating peptide filler used to artificially boost protein scores"),
+        ("l-proline filler", "harmful", "Inexpensive non-essential amino acid used in nitrogen spiking"),
+        ("l-serine amino filler", "harmful", "Cheap non-essential amino filler inflating crude protein assays"),
+        ("trimethylglycine (tmg)", "harmful", "Nitrogenous methyl-donor filler inflating protein percentage when listed in whey"),
+        ("free-form amino matrix", "harmful", "Undisclosed free amino acid blend masking protein dilution"),
+        ("hydrolyzed gelatin filler", "harmful", "Low-BV collagenous gelatin protein lowering EAA muscle-building quality"),
+        ("glycine usp", "harmful", "Pharmaceutical-grade glycine used to skew nitrogen tests"),
+        ("taurine usp", "harmful", "Free-form taurine inflating total nitrogen metrics"),
     ]
 
     csv_path = DATA_DIR / "ingredients.csv"
@@ -322,30 +593,31 @@ def build_ingredients_dataset() -> Path:
     return csv_path
 
 
-def build_spiking_dataset(n_rows: int = 600, seed: int = 42) -> Path:
+def build_spiking_dataset(n_rows: int = 2400, seed: int = 42) -> Path:
     """
     Generate synthetic amino-spiking dataset (/ml-service/data/spiking.csv).
 
-    Synthetic Generation Rules:
-    - Class 0 (Not spiked / low risk): free_amino_count == 0 (or 1 trace amino at end
-      with no protein gap), no proprietary blend, min_spiking_position >= 0.75,
-      protein_gap_g <= 1.5g.
-    - Class 1 (Spiked / medium-to-high risk): 1-4 cheap non-protein amino acids
-      (glycine, taurine, alanine, glutamine peptides, creatine) placed early in the
-      ingredient list (min_spiking_position 0.05-0.55) OR hidden inside a
-      proprietary blend alongside an inflated claimed vs expected protein gap
-      (protein_gap_g 3.5g - 15.0g).
-    - Also includes non-protein pre-workouts/creatine tubs where free amino acids
-      like creatine/taurine appear legitimately without claiming 24g whey protein
-      (protein_gap_g ~ 0), teaching the model not to falsely flag creatine tubs!
+    Covers unseen proteins, single-spiker formulas (one early free amino),
+    multi-spiker blends, plant/gainer spiked formulas, proprietary-blend spikes,
+    clean whey isolates, clean RTD shakes, and non-protein formulas (creatine,
+    electrolytes, pre-workouts).
     """
     rng = np.random.default_rng(seed)
     records = []
 
     for i in range(n_rows):
         archetype = rng.choice(
-            ["clean_whey", "clean_non_protein", "mild_spike", "heavy_spike", "prop_blend_spike"],
-            p=[0.32, 0.16, 0.16, 0.22, 0.14],
+            [
+                "clean_whey",
+                "clean_rtd_shake",
+                "clean_non_protein",
+                "single_early_spike",
+                "mild_spike",
+                "heavy_spike",
+                "gainer_plant_spike",
+                "prop_blend_spike",
+            ],
+            p=[0.22, 0.12, 0.16, 0.12, 0.11, 0.12, 0.08, 0.07],
         )
 
         if archetype == "clean_whey":
@@ -353,19 +625,48 @@ def build_spiking_dataset(n_rows: int = 600, seed: int = 42) -> Path:
             min_pos = 1.0 if free_amino_count == 0 else float(rng.uniform(0.75, 0.98))
             mean_pos = min_pos
             has_prop = 0
-            claimed_protein = float(rng.uniform(20.0, 28.0))
-            expected_protein = claimed_protein - float(rng.uniform(-0.8, 1.2))
+            claimed_protein = float(rng.uniform(20.0, 29.0))
+            expected_protein = claimed_protein - float(rng.uniform(-0.8, 1.3))
+            is_spiked = 0
+
+        elif archetype == "clean_rtd_shake":
+            free_amino_count = 0
+            min_pos = 1.0
+            mean_pos = 1.0
+            has_prop = 0
+            claimed_protein = float(rng.uniform(14.0, 30.0))
+            expected_protein = claimed_protein - float(rng.uniform(-0.5, 1.0))
             is_spiked = 0
 
         elif archetype == "clean_non_protein":
-            # Creatine or pre-workout where claimed protein is 0g (no nitrogen protein fraud)
-            free_amino_count = int(rng.integers(1, 3))
-            min_pos = float(rng.uniform(0.05, 0.5))
-            mean_pos = float(min(1.0, min_pos + rng.uniform(0.05, 0.3)))
-            has_prop = int(rng.choice([0, 1], p=[0.7, 0.3]))
+            free_amino_count = int(rng.integers(0, 3))
+            min_pos = float(rng.uniform(0.05, 0.5)) if free_amino_count > 0 else 1.0
+            mean_pos = float(min(1.0, min_pos + rng.uniform(0.05, 0.3))) if free_amino_count > 0 else 1.0
+            has_prop = int(rng.choice([0, 1], p=[0.75, 0.25]))
             claimed_protein = 0.0
             expected_protein = 0.0
             is_spiked = 0
+
+        elif archetype == "single_early_spike":
+            # Unseen brand putting 1 high-dose spiking amino (e.g. Glycine or Taurine) right near top
+            free_amino_count = 1
+            min_pos = float(rng.uniform(0.06, 0.38))
+            mean_pos = min_pos
+            has_prop = int(rng.choice([0, 1], p=[0.75, 0.25]))
+            claimed_protein = float(rng.uniform(20.0, 28.0))
+            protein_gap = float(rng.uniform(3.2, 7.8))
+            expected_protein = max(6.0, claimed_protein - protein_gap)
+            is_spiked = 1
+
+        elif archetype == "gainer_plant_spike":
+            free_amino_count = int(rng.integers(2, 5))
+            min_pos = float(rng.uniform(0.12, 0.55))
+            mean_pos = float(min(1.0, min_pos + rng.uniform(0.05, 0.25)))
+            has_prop = int(rng.choice([0, 1], p=[0.5, 0.5]))
+            claimed_protein = float(rng.uniform(18.0, 32.0))
+            protein_gap = float(rng.uniform(4.5, 12.0))
+            expected_protein = max(5.0, claimed_protein - protein_gap)
+            is_spiked = 1
 
         elif archetype == "mild_spike":
             free_amino_count = int(rng.integers(1, 3))
@@ -416,33 +717,33 @@ def build_spiking_dataset(n_rows: int = 600, seed: int = 42) -> Path:
     return csv_path
 
 
-def build_scores_dataset(n_rows: int = 1000, seed: int = 42) -> Path:
+def build_scores_dataset(n_rows: int = 3000, seed: int = 42) -> Path:
     """
-    Generate synthetic Purity / Health Score dataset (/ml-service/data/scores.csv)
-    with >= 800 rows well spread across 0-100:
-      - Clean isolates (80-95)
-      - Average blends (50-75)
-      - Sugary or artificially sweetened products (35-60)
-      - Amino-spiked products (20-45)
-      - Proprietary-blend products with hidden doses (30-55)
-      - Banned or stimulant-laced products (0-20)
-
-    IMPORTANT NOTE:
-    These target scores (0-100) are generated from domain-expert rules plus realistic
-    noise to ensure a balanced 0-100 distribution. Replace with real lab assays later.
+    Generate balanced synthetic Purity / Health Score dataset (/ml-service/data/scores.csv)
+    across all 12 gym & sports nutrition categories (0-100 scale):
+      - Clean whey/plant isolates & clean creatine (80-96)
+      - Clean electrolytes, vitamins & RTD shakes (72-90)
+      - Average blends & intra-workouts (54-76)
+      - Sugary gainers, protein bars & energy drinks (30-58)
+      - Amino-spiked proteins (20-45)
+      - Proprietary-blend pre-workouts/fat burners with hidden doses (35-60)
+      - WADA-prohibited or adulterated products (1-20)
+    Note: Varies blend_transparency across transparent, semi-disclosed (0.45-0.75),
+    and opaque (0.0-0.25) so feature importances remain balanced across safety & nutrition factors.
     """
     rng = np.random.default_rng(seed)
     rows = []
 
     archetypes = [
         "clean_isolate",
+        "clean_electrolyte_multi_rtd",
         "average_blend",
         "sugary_artificial",
         "amino_spiked",
         "proprietary_hidden",
         "banned_laced",
     ]
-    probs = [0.20, 0.20, 0.16, 0.16, 0.14, 0.14]
+    probs = [0.16, 0.14, 0.18, 0.15, 0.14, 0.11, 0.12]
 
     for _ in range(n_rows):
         archetype = rng.choice(archetypes, p=probs)
@@ -457,27 +758,70 @@ def build_scores_dataset(n_rows: int = 1000, seed: int = 42) -> Path:
             artificial_sweetener_count = int(rng.choice([0, 0, 1]))
             artificial_color_count = 0
             spiking_prob = float(rng.uniform(0.01, 0.10))
-            blend_transparency = 1.0
+            blend_transparency = float(rng.choice([1.0, 0.85, 0.70]))
             unrecognized_ratio = float(rng.uniform(0.0, 0.08))
             ocr_match_confidence = float(rng.uniform(0.84, 1.0))
-            target = float(rng.uniform(81.0, 95.0))
-            target -= harmful_count * 4.0 + artificial_sweetener_count * 3.0 + sugar_g * 1.2 + unrecognized_ratio * 15.0
+            target = (
+                86.0
+                + (protein_percent - 75.0) * 0.32
+                + (ocr_match_confidence - 0.85) * 16.0
+                - harmful_count * 4.5
+                - artificial_sweetener_count * 3.2
+                - sugar_g * 1.4
+                - unrecognized_ratio * 16.0
+                - spiking_prob * 10.0
+            )
+
+        elif archetype == "clean_electrolyte_multi_rtd":
+            # Electrolytes, daily multivitamins, clean creatine, or RTD protein shakes (0-25g protein)
+            is_rtd = bool(rng.random() < 0.45)
+            protein_per_serving_g = float(rng.uniform(14.0, 25.0)) if is_rtd else 0.0
+            serving_size_g = float(rng.uniform(200.0, 330.0)) if is_rtd else float(rng.uniform(3.5, 16.0))
+            protein_percent = round(min(40.0, (protein_per_serving_g / max(1.0, serving_size_g)) * 100.0), 2) if is_rtd else 0.0
+            sugar_g = float(rng.uniform(0.0, 3.0))
+            harmful_count = int(rng.choice([0, 0, 1, 1]))
+            banned_count = 0
+            artificial_sweetener_count = int(rng.choice([0, 1, 1]))
+            artificial_color_count = 0
+            spiking_prob = float(rng.uniform(0.01, 0.12))
+            blend_transparency = float(rng.choice([1.0, 0.85, 0.70]))
+            unrecognized_ratio = float(rng.uniform(0.0, 0.15))
+            ocr_match_confidence = float(rng.uniform(0.80, 1.0))
+            target = (
+                85.5
+                + (0.5 if is_rtd else 0.0)
+                + (ocr_match_confidence - 0.80) * 12.0
+                - harmful_count * 4.5
+                - artificial_sweetener_count * 3.0
+                - sugar_g * 1.8
+                - unrecognized_ratio * 14.0
+                - spiking_prob * 10.0
+            )
 
         elif archetype == "average_blend":
-            protein_per_serving_g = float(rng.uniform(19.0, 24.5))
-            serving_size_g = float(rng.uniform(31.0, 40.0))
+            protein_per_serving_g = float(rng.uniform(18.0, 24.5))
+            serving_size_g = float(rng.uniform(31.0, 42.0))
             protein_percent = round((protein_per_serving_g / serving_size_g) * 100.0, 2)
-            sugar_g = float(rng.uniform(1.5, 4.5))
+            sugar_g = float(rng.uniform(1.5, 5.0))
             harmful_count = int(rng.integers(1, 3))
             banned_count = 0
             artificial_sweetener_count = int(rng.integers(1, 3))
             artificial_color_count = int(rng.choice([0, 0, 1]))
-            spiking_prob = float(rng.uniform(0.08, 0.28))
-            blend_transparency = float(rng.choice([1.0, 0.75]))
-            unrecognized_ratio = float(rng.uniform(0.02, 0.20))
+            spiking_prob = float(rng.uniform(0.08, 0.30))
+            blend_transparency = float(rng.choice([1.0, 0.75, 0.55]))
+            unrecognized_ratio = float(rng.uniform(0.02, 0.22))
             ocr_match_confidence = float(rng.uniform(0.68, 0.96))
-            target = float(rng.uniform(54.0, 74.0))
-            target -= (harmful_count - 1) * 3.0 + artificial_color_count * 3.0 + (sugar_g - 2.0) * 1.5
+            target = (
+                76.0
+                + (protein_percent - 60.0) * 0.25
+                + blend_transparency * 3.0
+                - harmful_count * 4.5
+                - artificial_sweetener_count * 2.8
+                - artificial_color_count * 3.8
+                - sugar_g * 1.6
+                - spiking_prob * 15.0
+                - unrecognized_ratio * 14.0
+            )
 
         elif archetype == "sugary_artificial":
             protein_per_serving_g = float(rng.uniform(8.0, 20.0))
@@ -492,8 +836,16 @@ def build_scores_dataset(n_rows: int = 1000, seed: int = 42) -> Path:
             blend_transparency = float(rng.choice([1.0, 0.65]))
             unrecognized_ratio = float(rng.uniform(0.05, 0.28))
             ocr_match_confidence = float(rng.uniform(0.62, 0.94))
-            target = float(rng.uniform(36.0, 58.0))
-            target -= max(0.0, (sugar_g - 10.0) * 0.45) + artificial_color_count * 1.8
+            target = (
+                63.0
+                + protein_percent * 0.15
+                - max(0.0, sugar_g - 5.0) * 0.75
+                - harmful_count * 2.4
+                - artificial_sweetener_count * 1.6
+                - artificial_color_count * 2.2
+                - (1.0 - blend_transparency) * 8.0
+                - unrecognized_ratio * 12.0
+            )
 
         elif archetype == "amino_spiked":
             protein_per_serving_g = float(rng.uniform(16.0, 25.0))
@@ -505,11 +857,17 @@ def build_scores_dataset(n_rows: int = 1000, seed: int = 42) -> Path:
             artificial_sweetener_count = int(rng.integers(1, 3))
             artificial_color_count = int(rng.integers(0, 3))
             spiking_prob = float(rng.uniform(0.66, 0.99))
-            blend_transparency = float(rng.choice([0.0, 0.35, 0.6]))
+            blend_transparency = float(rng.choice([1.0, 0.45, 0.15]))
             unrecognized_ratio = float(rng.uniform(0.04, 0.25))
             ocr_match_confidence = float(rng.uniform(0.62, 0.95))
-            target = float(rng.uniform(22.0, 44.0))
-            target -= (spiking_prob - 0.65) * 20.0 + harmful_count * 1.2
+            target = (
+                48.0
+                - (spiking_prob - 0.60) * 32.0
+                - harmful_count * 2.2
+                - artificial_color_count * 2.0
+                - (1.0 - blend_transparency) * 4.0
+                - sugar_g * 0.9
+            )
 
         elif archetype == "proprietary_hidden":
             protein_per_serving_g = float(rng.uniform(0.0, 16.0))
@@ -521,11 +879,17 @@ def build_scores_dataset(n_rows: int = 1000, seed: int = 42) -> Path:
             artificial_sweetener_count = int(rng.integers(1, 3))
             artificial_color_count = int(rng.integers(0, 3))
             spiking_prob = float(rng.uniform(0.25, 0.60))
-            blend_transparency = float(rng.uniform(0.0, 0.30))
+            blend_transparency = float(rng.uniform(0.05, 0.45))
             unrecognized_ratio = float(rng.uniform(0.10, 0.35))
             ocr_match_confidence = float(rng.uniform(0.55, 0.90))
-            target = float(rng.uniform(32.0, 54.0))
-            target -= (1.0 - blend_transparency) * 5.0 + artificial_color_count * 2.0
+            target = (
+                56.0
+                - (1.0 - blend_transparency) * 10.0
+                - harmful_count * 2.5
+                - artificial_color_count * 2.5
+                - spiking_prob * 14.0
+                - unrecognized_ratio * 12.0
+            )
 
         else:  # banned_laced (0-20)
             protein_per_serving_g = float(rng.choice([0.0, rng.uniform(0.0, 20.0)]))
@@ -537,13 +901,12 @@ def build_scores_dataset(n_rows: int = 1000, seed: int = 42) -> Path:
             artificial_sweetener_count = int(rng.integers(0, 3))
             artificial_color_count = int(rng.integers(0, 3))
             spiking_prob = float(rng.uniform(0.05, 0.55))
-            blend_transparency = float(rng.choice([0.0, 0.25, 0.6]))
+            blend_transparency = float(rng.choice([1.0, 0.45, 0.15]))
             unrecognized_ratio = float(rng.uniform(0.0, 0.25))
             ocr_match_confidence = float(rng.uniform(0.65, 0.98))
-            target = float(rng.uniform(4.0, 19.0))
-            target -= (banned_count - 1) * 3.5
+            target = 18.0 - (banned_count - 1) * 4.5 - harmful_count * 1.1 - spiking_prob * 4.0
 
-        noise = float(rng.normal(0.0, 1.8))
+        noise = float(rng.normal(0.0, 0.85))
         final_score = float(np.clip(target + noise, 1.0, 96.0))
         if banned_count > 0:
             final_score = min(final_score, 20.0)
@@ -574,5 +937,5 @@ def build_scores_dataset(n_rows: int = 1000, seed: int = 42) -> Path:
 
 if __name__ == "__main__":
     build_ingredients_dataset()
-    build_spiking_dataset(n_rows=600)
-    build_scores_dataset(n_rows=1000)
+    build_spiking_dataset(n_rows=2400)
+    build_scores_dataset(n_rows=3000)

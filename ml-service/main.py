@@ -384,19 +384,27 @@ def detect_amino_spiking(req: SpikingRequest):
     has_prop = 1 if has_proprietary_blend_phrase(combined_text) else 0
 
     claimed_protein = max(0.0, float(req.claimed_protein_g))
-    # Expected protein heuristic for estimating nitrogen inflation gap
-    if claimed_protein <= 5.0 and "pre-workout" in (req.category or "").lower():
+    cat_lower = (req.category or "").lower()
+    is_non_protein_cat = (
+        intact_protein_count == 0
+        and claimed_protein <= 5.0
+        and any(k in cat_lower for k in ("creatine", "pre-workout", "bcaa", "eaa", "electrolyte", "vitamin", "energy", "fat burner"))
+    )
+    # Expected protein heuristic for estimating nitrogen inflation gap on seen & unseen products
+    if is_non_protein_cat or (claimed_protein <= 5.0 and "pre-workout" in cat_lower):
         expected_protein = claimed_protein
     elif free_amino_count == 0 and not has_prop:
         expected_protein = claimed_protein
     else:
-        early_penalty = 0.22 if min_pos <= 0.4 else 0.10
+        effective_claimed = claimed_protein if claimed_protein > 0 else (24.0 if intact_protein_count > 0 else 0.0)
+        early_penalty = 0.24 if min_pos <= 0.42 else 0.12
         blend_penalty = 0.14 if has_prop else 0.0
         amino_penalty = min(0.45, free_amino_count * 0.14)
         intact_factor = max(0.35, 1.0 - (early_penalty + blend_penalty + amino_penalty))
-        if intact_protein_count == 0 and claimed_protein > 10:
+        if intact_protein_count == 0 and effective_claimed > 10:
             intact_factor = min(intact_factor, 0.45)
-        expected_protein = claimed_protein * intact_factor
+        expected_protein = effective_claimed * intact_factor
+        claimed_protein = effective_claimed
 
     protein_gap = max(0.0, claimed_protein - expected_protein)
 

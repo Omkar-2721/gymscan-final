@@ -248,7 +248,11 @@ export async function recognizeWithVariants(
       const wc = ((best.text || '').match(/[a-zA-Z]{3,}/g) || []).length;
       const dh = (best.text.match(OCR_DOMAIN_KEYWORD_RE) || []).length;
       OCR_DOMAIN_KEYWORD_RE.lastIndex = 0;
-      if (best.confidence >= 84 && wc >= 10 && dh >= 2) {
+      if (
+        (best.confidence >= 76 && wc >= 4 && dh >= 1) ||
+        (best.confidence >= 84 && wc >= 8) ||
+        (wc >= 10 && dh >= 2)
+      ) {
         break;
       }
     }
@@ -262,35 +266,35 @@ export async function recognizeWithVariants(
     : 0;
   OCR_DOMAIN_KEYWORD_RE.lastIndex = 0;
 
-  // Only spend extra time on PSM 4 / Sauvola / PSM 11 if primary passes didn't read rich supplement text yet
+  // Only spend extra time on secondary passes when primary passes read weak or missing supplement text
   const needsDeepRetry =
     !fastMode &&
     (!bestPrimary ||
-      bestPrimary.confidence < 72 ||
-      primaryWords < 8 ||
-      (primaryDomainHits < 2 && primaryWords < 16));
+      bestPrimary.confidence < 68 ||
+      (primaryWords < 6 && primaryDomainHits === 0));
 
   if (needsDeepRetry) {
-    for (const pass of secondaryPasses) {
+    for (const pass of secondaryPasses.slice(0, 2)) {
       await runPass(pass);
       const latest = variantResults[variantResults.length - 1];
-      if (latest && latest.confidence >= 84 && (latest.text || '').length > 100) {
+      if (latest && latest.confidence >= 78 && (latest.text || '').length > 60) {
         break;
       }
     }
     variantResults.sort((a, b) => b.qualityScore - a.qualityScore);
   }
 
-  // If full-pass PSM 6/4 found sparse text (e.g. curved front jar with large graphics), try PSM 11 sparse text
+  // If full-pass PSM 6/4 found sparse text (e.g. curved front jar with large graphics), try 1 fast PSM 11 pass
   const topWords = ((variantResults[0]?.text || '').match(/[a-zA-Z]{3,}/g) || []).length;
-  if (!fastMode && topWords < 6 && variants.length > 0) {
-    const sparseTargets = variants
-      .filter((v) => v.id === 'inverted_contrast' || v.id === 'high_contrast' || v.id === 'grayscale')
-      .slice(0, 2);
-    for (const v of sparseTargets) {
-      await runPass({ ...v, psm: '11' });
+  if (!fastMode && topWords < 4 && variants.length > 0) {
+    const sparseTarget =
+      variants.find((v) => v.id === 'inverted_contrast') ||
+      variants.find((v) => v.id === 'high_contrast') ||
+      variants[0];
+    if (sparseTarget) {
+      await runPass({ ...sparseTarget, psm: '11' });
+      variantResults.sort((a, b) => b.qualityScore - a.qualityScore);
     }
-    variantResults.sort((a, b) => b.qualityScore - a.qualityScore);
   }
 
   const winner = variantResults[0] || {
@@ -384,9 +388,13 @@ export function normalizeOcrToken(raw) {
     .replace(/taur[1iI]ne/gi, 'taurine')
     .replace(/creat[1iI]ne/gi, 'creatine')
     .replace(/aspartarne/gi, 'aspartame')
-    .replace(/\bpr[o0]ten\b/gi, 'protein')
+    .replace(/\bpr[o0]t[e3]?[i1l]?n\b/gi, 'protein')
+    .replace(/\bproetin\b/gi, 'protein')
     .replace(/\bb[i1l][o0]zvme\b/gi, 'biozyme')
     .replace(/\bmusc[l1i]eb[l1i]aze\b/gi, 'muscleblaze')
+    .replace(/\bdynamat[i1l]ze\b/gi, 'dymatize')
+    .replace(/\bavt[a@]r\b/gi, 'avvatar')
+    .replace(/\bf[o0]stress\b/gi, 'fortress')
     .replace(/\bwarming\s*:/gi, 'Warning:')
     // Fix OCR letter/digit confusion inside E-numbers (e.g. E95l -> E951, E9S1 -> E951)
     .replace(/\b[eE]([0-9oOlIiSs]{3,4})\b/g, (_, digits) =>
@@ -662,13 +670,19 @@ export function levenshteinSimilarity(a, b) {
   return 1 - dist / Math.max(m, n);
 }
 
-const fuseIndex = new Fuse(DICTIONARY_SEARCH_ITEMS, {
-  keys: ['term'],
-  includeScore: true,
-  threshold: 0.42,
-  ignoreLocation: true,
-  minMatchCharLength: 3,
-});
+let _fuseIndex = null;
+function getFuseIndex() {
+  if (!_fuseIndex) {
+    _fuseIndex = new Fuse(DICTIONARY_SEARCH_ITEMS, {
+      keys: ['term'],
+      includeScore: true,
+      threshold: 0.42,
+      ignoreLocation: true,
+      minMatchCharLength: 3,
+    });
+  }
+  return _fuseIndex;
+}
 
 const SIMILARITY_ACCEPT_THRESHOLD = 0.72;
 
@@ -737,7 +751,7 @@ export function matchIngredientToDictionary(rawToken) {
   }
 
   // 2. Fuzzy search via Fuse.js + Levenshtein verification
-  const fuseHits = fuseIndex.search(key, { limit: 6 });
+  const fuseHits = getFuseIndex().search(key, { limit: 6 });
   let bestEntry = null;
   let bestSim = 0;
 

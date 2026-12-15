@@ -104,6 +104,14 @@ SYNONYM_MAP = {
     "ephedra sinica": "ephedrine",
     "geranium extract": "dmaa",
     "geranium oil": "dmaa",
+    "taunne": "taurine",
+    "l taunne": "taurine",
+    "glycne": "glycine",
+    "g1ycine": "glycine",
+    "l glycne": "glycine",
+    "glutamine peptide": "glutamine peptides",
+    "tmg": "trimethylglycine",
+    "free form aminos": "free form amino",
 }
 
 # Common OCR digit/character substitutions found on curved gym supplement tubs
@@ -133,12 +141,20 @@ SPIKING_AMINO_TERMS = [
     "beta-alanine",
     "arginine",
     "l-arginine",
+    "arginine akg",
     "proline",
     "l-proline",
     "serine",
+    "l-serine",
+    "ornithine",
+    "l-ornithine",
+    "betaine anhydrous",
+    "trimethylglycine",
+    "hydroxyproline",
     "free form amino",
     "amino acid blend",
     "nitrogen matrix",
+    "nitrogen blend",
 ]
 
 INTACT_PROTEIN_TERMS = [

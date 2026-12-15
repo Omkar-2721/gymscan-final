@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   validateEmailStrict,
   validatePasswordStrength,
@@ -72,9 +74,10 @@ async function runEmailAndPasswordTests() {
 async function runExpressAuthMiddlewareTests() {
   console.log('\n--- 2. Express requireAuth & Route Security Tests ---');
 
+  const testUid = `uid_verified_test_${Date.now()}`;
   const verifier = async (token) => {
     if (token === 'token-verified') {
-      return { uid: 'uid_verified_01', email: 'real@gmail.com', email_verified: true };
+      return { uid: testUid, email: 'real@gmail.com', email_verified: true };
     }
     if (token === 'token-unverified') {
       return { uid: 'uid_unverified_02', email: 'fakebox@gmail.com', email_verified: false };
@@ -147,7 +150,7 @@ async function runExpressAuthMiddlewareTests() {
     });
     assert.equal(meRes.status, 200);
     const meJson = await meRes.json();
-    assert.equal(meJson.uid, 'uid_verified_01');
+    assert.equal(meJson.uid, testUid);
     assert.equal(meJson.plan.planId, 'free', 'Client-spoofed plan must NEVER override server plan');
     assert.equal(meJson.scanHistory.length, 1);
     console.log('  PASS  Verified user UID attached server-side & client plan spoofing blocked cleanly');
@@ -156,8 +159,57 @@ async function runExpressAuthMiddlewareTests() {
     const healthRes = await fetch(`${baseUrl}/api/health`);
     assert.equal(healthRes.status, 200);
     console.log('  PASS  GET /api/health accessible without blocking health checks');
+
+    // UPI QR payment confirmation enforces server pricing (₹99/mo & ₹299/yr) and UTR validation
+    const badUtrRes = await fetch(`${baseUrl}/api/payment/upi-confirm`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer token-verified',
+      },
+      body: JSON.stringify({ planId: 'pro_monthly', utr: '123' }),
+    });
+    assert.equal(badUtrRes.status, 400);
+
+    const upiMonthlyRes = await fetch(`${baseUrl}/api/payment/upi-confirm`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer token-verified',
+      },
+      body: JSON.stringify({ planId: 'pro_monthly', utr: '434912345678', payerName: 'GPay' }),
+    });
+    assert.equal(upiMonthlyRes.status, 200);
+    const upiMonthlyJson = await upiMonthlyRes.json();
+    assert.equal(upiMonthlyJson.success, true);
+    assert.equal(upiMonthlyJson.amount, 9900);
+
+    const upiYearlyRes = await fetch(`${baseUrl}/api/payment/upi-confirm`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer token-verified',
+      },
+      body: JSON.stringify({ planId: 'premium_yearly', utr: '434998765432', payerName: 'PhonePe' }),
+    });
+    assert.equal(upiYearlyRes.status, 200);
+    const upiYearlyJson = await upiYearlyRes.json();
+    assert.equal(upiYearlyJson.success, true);
+    assert.equal(upiYearlyJson.amount, 29900);
+    console.log('  PASS  UPI QR payment endpoint enforces ₹99/mo (9900) & ₹299/yr (29900) + UTR check');
   } finally {
     server.close();
+    try {
+      const storeFile = path.resolve('server/data/users.json');
+      if (fs.existsSync(storeFile)) {
+        const parsed = JSON.parse(fs.readFileSync(storeFile, 'utf8'));
+        if (parsed && typeof parsed === 'object') {
+          delete parsed[testUid];
+          delete parsed.uid_verified_01;
+          fs.writeFileSync(storeFile, JSON.stringify(parsed, null, 2));
+        }
+      }
+    } catch (_) {}
   }
 }
 

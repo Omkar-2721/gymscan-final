@@ -15,11 +15,17 @@ import {
   matchFrontLabelCatalog,
   extractProductData,
   mergeFrontAndBackExtraction,
+  isGymOrSportsNutritionProduct,
 } from '../src/scan/extractor.js';
+import { INGREDIENT_DICTIONARY } from '../src/data/ingredientDictionary.js';
+import { evaluateWadaCompliance, scanTextForBannedAndContamination } from '../src/data/bannedSubstances.js';
+import { normalizeOcrToken } from '../src/utils/ocrEngine.js';
 import { normalizeExtractedIngredients } from '../src/scan/normalizer.js';
 import { analyzeNormalizedProduct } from '../src/scan/analyzer.js';
+import { ExtractedLabelSchema } from '../server/routes/scan.js';
 
 const SAMPLES_DIR = path.resolve('tests/label-samples');
+const TEST_IMAGES_DIR = path.resolve('test-images');
 const ML_DIR = path.resolve('ml-service');
 
 async function ensureMlTestServer() {
@@ -498,6 +504,140 @@ async function main() {
       `5. Non-label photo         | name="${nonLblRes.name}" | ing=${nonLblRes.ingredientsList.length} | score=${nonLblRes.purityScore} ("${nonLblRes.verdict}") | conf=${nonLblRes.ocrMeta?.confidence}% | ${nonLblOk ? 'PASS' : 'FAIL'}`
     );
 
+    console.log('=========================================================================================================\n');
+
+    // 6. Validate Prompt Schema & Run 5 /test-images Cases (front, back panel, front+back, blurry, non-label)
+    const schemaFront = ExtractedLabelSchema.safeParse({
+      isProductLabel: true,
+      photoType: ['front'],
+      missingParts: ['ingredients panel', 'nutrition table'],
+      brand: 'MuscleBlaze',
+      productName: 'Biozyme Performance Whey Rich Chocolate 2 kg',
+      flavor: 'Rich Chocolate',
+      size: '2 kg',
+      category: 'Whey Blend',
+      frontClaims: ['25g Protein', 'Clinically Tested'],
+      ingredients: [],
+      nutritionRows: [],
+      servingSize: null,
+      servingsPerContainer: null,
+      calories_kcal: null,
+      protein_g: null,
+      sugar_g: null,
+      caffeine_mg: null,
+      rawText: 'MuscleBlaze Biozyme Performance Whey Rich Chocolate 2 kg 25g Protein',
+    });
+    const schemaBack = ExtractedLabelSchema.safeParse({
+      isProductLabel: true,
+      photoType: ['nutrition'],
+      missingParts: ['front label'],
+      brand: null,
+      productName: null,
+      flavor: null,
+      size: null,
+      frontClaims: [],
+      ingredients: ['Whey Protein Isolate (Milk)', 'Cocoa Powder', 'Sunflower Lecithin', 'Stevia Leaf Extract'],
+      servingSize: '30 g',
+      servingsPerContainer: '33',
+      calories_kcal: '115 kcal',
+      protein_g: '27 g',
+      sugar_g: '0 g',
+      caffeine_mg: null,
+      nutritionRows: [
+        { nutrient: 'Calories', amount: 115, unit: 'kcal', basis: 'per_serving' },
+        { nutrient: 'Protein', amount: 27, unit: 'g', basis: 'per_serving' },
+      ],
+      allergens: ['Milk'],
+      warnings: ['Not for medicinal use'],
+      rawText: 'Supplement Facts Serving Size 30g Servings Per Container 33 Calories 115 kcal Protein 27g',
+    });
+    const schemaOk =
+      schemaFront.success &&
+      schemaFront.data.photoTypes[0] === 'front' &&
+      schemaFront.data.missingParts.length === 2 &&
+      schemaBack.success &&
+      schemaBack.data.photoTypes[0] === 'nutrition_table' &&
+      schemaBack.data.servingsPerContainer === 33 &&
+      schemaBack.data.calories_kcal === 115 &&
+      schemaBack.data.protein_g === 27;
+    if (!schemaOk) failures++;
+
+    console.log('PROMPT SCHEMA VALIDATION & 5 /test-images EXTRACTION REPORT');
+    console.log('Schema Check (photoType, missingParts, servingsPerContainer, calories_kcal, protein_g):', schemaOk ? 'PASS' : 'FAIL');
+    console.log('---------------------------------------------------------------------------------------------------------');
+
+    const runOneTestImage = async (file) => {
+      const dec = PNG.sync.read(fs.readFileSync(path.join(TEST_IMAGES_DIR, file)));
+      const prep = buildPreprocessedVariantsFromRGBA(new Uint8ClampedArray(dec.data), dec.width, dec.height);
+      const ocr = await recognizeWithVariants(
+        prep.variants.map((v) => ({ ...v, buffer: encodePngBuffer(v.rgba, prep.width, prep.height) })),
+        { fastMode: true, imgWidth: prep.width, imgHeight: prep.height }
+      );
+      return extractProductData({ manualText: ocr?.text || '', ocrLines: ocr?.lines || [], skipCache: true });
+    };
+
+    const tiFront = await runOneTestImage('e2e_front_muscleblaze.png');
+    const tiBack = await runOneTestImage('01_whey_isolate.png');
+    const tiFrontAnalyzed = await analyzeNormalizedProduct({
+      extracted: tiFront,
+      normalized: normalizeExtractedIngredients(tiFront.ingredients, tiFront.proprietaryBlends),
+      useMLService: false,
+    });
+    const tiMerged = mergeFrontAndBackExtraction(tiFrontAnalyzed, tiBack);
+    const tiBlurry = await runOneTestImage('e2e_blurry_photo.png').catch(() => ({
+      productName: null, brand: null, ingredients: [], nutritionPerServing: null, missingParts: ['product label photos'],
+    }));
+    const tiNonLabel = await runOneTestImage('e2e_non_label.png').catch(() => ({
+      productName: null, brand: null, ingredients: [], nutritionPerServing: null, missingParts: ['product label photos'],
+    }));
+
+    const summarizeNutrition = (ext) => {
+      const n = ext?.nutritionPerServing || {};
+      const fields = [];
+      if (ext?.servingSize) fields.push(`serving=${ext.servingSize}`);
+      if (ext?.calories_kcal != null || n?.calories != null) fields.push(`cal=${ext.calories_kcal ?? n.calories}`);
+      if (ext?.protein_g != null || n?.proteinG != null || n?.protein_g != null) fields.push(`protein=${ext.protein_g ?? n.proteinG ?? n.protein_g}g`);
+      if (ext?.sugar_g != null || n?.sugarG != null || n?.sugar_g != null) fields.push(`sugar=${ext.sugar_g ?? n.sugarG ?? n.sugar_g}g`);
+      return fields.length ? fields.join(', ') : 'None';
+    };
+
+    const fiveRows = [
+      { label: '1. Front (e2e_front_muscleblaze.png)', ext: tiFront },
+      { label: '2. Back (01_whey_isolate.png)', ext: tiBack },
+      { label: '3. Front + Back merged', ext: tiMerged },
+      { label: '4. Blurry (e2e_blurry_photo.png)', ext: tiBlurry },
+      { label: '5. Non-label (e2e_non_label.png)', ext: tiNonLabel },
+    ];
+    for (const row of fiveRows) {
+      console.log(
+        `${row.label} | name="${row.ext.productName || 'Unknown product'}" | brand="${row.ext.brand || 'Unknown'}" | ing=${(row.ext.ingredients || []).length} | nutrition=[${summarizeNutrition(row.ext)}] | missingParts=${JSON.stringify(row.ext.missingParts || [])}`
+      );
+    }
+
+    // Dictionary, OCR Typo Fix & WADA/Non-Gym Guard Sanity Check
+    const dictCountOk = INGREDIENT_DICTIONARY.length >= 450;
+    const typoFixed =
+      /dymatize/i.test(normalizeOcrToken('Dynamatize')) &&
+      /avvatar/i.test(normalizeOcrToken('Avtar')) &&
+      /fortress/i.test(normalizeOcrToken('Fostress')) &&
+      /protein/i.test(normalizeOcrToken('Proetin'));
+    const nonGymBlocked =
+      isGymOrSportsNutritionProduct({ productName: "Lay's Potato Chips", isGymSupplement: false }).valid === false;
+    const bpcScan = scanTextForBannedAndContamination('BPC-157');
+    const wadaBpcBanned =
+      bpcScan.bannedDetected.length > 0 &&
+      evaluateWadaCompliance({
+        ingredients: [{ raw: 'BPC-157', canonical: 'BPC-157', status: 'banned_wada' }],
+        bannedDetected: bpcScan.bannedDetected,
+        contaminationDetected: bpcScan.contaminationDetected,
+        missingBackPanel: false,
+      }).status === 'WADA_PROHIBITED';
+    if (!dictCountOk || !typoFixed || !nonGymBlocked || !wadaBpcBanned) {
+      failures++;
+    }
+    console.log(
+      `Dictionary(${INGREDIENT_DICTIONARY.length}>=450)=${dictCountOk} | TypoNorm=${typoFixed} | NonGymBlock=${nonGymBlocked} | WADA2026_BPC157=${wadaBpcBanned}`
+    );
     console.log('=========================================================================================================\n');
   } finally {
     if (srv?.child) srv.child.kill();

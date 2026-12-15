@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, Suspense, lazy } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Barcode,
@@ -8,12 +8,15 @@ import {
   X,
   ArrowRight,
   Loader2,
+  Upload,
+  Camera,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useStore } from '../context/StoreContext';
 import { useToast } from '../context/ToastContext';
 import { DAILY_FREE_SCAN_LIMIT } from '../data/plans';
 import { SAMPLE_PRODUCTS } from '../data/sampleProducts';
+import { SAMPLE_BARCODES } from '../data/barcodeCatalog';
 import {
   PIPELINE_STAGES,
   extractAndMatchPipeline,
@@ -27,11 +30,16 @@ import {
   recognizeWithVariants,
   parseLabelAndMatch,
   matchIngredientToDictionary,
+  getTesseractWorker,
 } from '../utils/ocrEngine';
-import { matchFrontLabelCatalog } from '../scan/extractor';
+import {
+  matchFrontLabelCatalog,
+  resolveFrontProductFormulation,
+  isGymOrSportsNutritionProduct,
+  NON_GYM_PRODUCT_MESSAGE,
+} from '../scan/extractor';
+import { normalizeNutritionSnapshot } from '../scan/resultSchema';
 import { detectBarcodeFromCanvasOrImage } from '../utils/barcodeScanner';
-import ImageCropper from '../components/ImageCropper';
-import DemoProductLibrary from '../components/DemoProductLibrary';
 import {
   Button,
   GlassCard,
@@ -44,19 +52,25 @@ import PhotoSlots, { PHOTO_SLOT_DEFS } from './scanner/PhotoSlots';
 import CameraView from './scanner/CameraView';
 import ScanProgressOverlay from './scanner/ScanProgressOverlay';
 
+const ImageCropper = lazy(() => import('../components/ImageCropper'));
+const DemoProductLibrary = lazy(() => import('../components/DemoProductLibrary'));
+
 const FRIENDLY_UNREADABLE_MSG =
   "We couldn't read this label clearly. Try better light and get closer to the ingredients.";
 
 function friendlyStageMessage(stage) {
   switch (stage) {
     case 'Capturing':
+    case 'Uploading':
+      return 'Uploading label image(s)...';
     case 'Reading':
-      return 'Reading your label...';
+      return 'Reading printed ingredients & nutrition panel...';
     case 'Matching':
+      return 'Matching ingredients against supplement dictionary...';
     case 'Analyzing':
-      return 'Checking ingredients...';
+      return 'Checking banned substances, combinations & claims...';
     case 'Scoring':
-      return 'Calculating score...';
+      return 'Calculating deterministic purity score...';
     default:
       return 'Reading your label...';
   }
@@ -157,6 +171,12 @@ export default function ScannerPage() {
   const [facingMode, setFacingMode] = useState('environment');
   const [torchSupported, setTorchSupported] = useState(false);
   const [torchOn, setTorchOn] = useState(false);
+  const [focusModeHint, setFocusModeHint] = useState('Continuous autofocus active — hold steady');
+  const [autoCaptureEnabled, setAutoCaptureEnabled] = useState(true);
+  const [sharpStreak, setSharpStreak] = useState(0);
+  const [twoStepMode, setTwoStepMode] = useState(false);
+  const [captureStep, setCaptureStep] = useState('front'); // 'front' | 'back'
+  const [capturedFrontUrl, setCapturedFrontUrl] = useState(null);
   const [liveHint, setLiveHint] = useState('Align Ingredients box inside frame');
   const [liveStabilized, setLiveStabilized] = useState([]);
   const [liveRawText, setLiveRawText] = useState('');
@@ -169,6 +189,17 @@ export default function ScannerPage() {
   const liveFramesRef = useRef([]);
   const liveOcrBusyRef = useRef(false);
   const liveLoopTimerRef = useRef(null);
+  const sharpStreakRef = useRef(0);
+  const autoCaptureRef = useRef(true);
+  const captureSnapshotRef = useRef(null);
+
+  useEffect(() => {
+    autoCaptureRef.current = autoCaptureEnabled;
+    if (!autoCaptureEnabled) {
+      sharpStreakRef.current = 0;
+      setSharpStreak(0);
+    }
+  }, [autoCaptureEnabled]);
 
   const stopCamera = () => {
     if (liveLoopTimerRef.current) {
@@ -183,6 +214,10 @@ export default function ScannerPage() {
     setCameraActive(false);
     setTorchOn(false);
     setTorchSupported(false);
+    sharpStreakRef.current = 0;
+    setSharpStreak(0);
+    setCaptureStep('front');
+    setCapturedFrontUrl(null);
     liveFramesRef.current = [];
     liveOcrBusyRef.current = false;
   };
@@ -216,9 +251,17 @@ export default function ScannerPage() {
         const imgData = ctx.getImageData(0, 0, gw, gh);
         const q = computeBlurAndBrightness(imgData.data, gw, gh);
         setLiveHint(q.hint);
-        if (q.isTooDark || q.isBlurry) return;
+        if (q.isTooDark || q.isBlurry) {
+          sharpStreakRef.current = 0;
+          setSharpStreak(0);
+          return;
+        }
 
-        const detectedBarcode = await detectBarcodeFromCanvasOrImage(canvas);
+        const nextStreak = sharpStreakRef.current + 1;
+        sharpStreakRef.current = nextStreak;
+        setSharpStreak(nextStreak);
+
+        const detectedBarcode = await detectBarcodeFromCanvasOrImage(video || canvas);
         if (detectedBarcode) {
           setLiveHint(`Barcode #${detectedBarcode} found — loading label...`);
           stopCamera();
@@ -226,13 +269,24 @@ export default function ScannerPage() {
           return;
         }
 
-        const processed = buildPreprocessedVariantsFromRGBA(imgData.data, gw, gh);
-        const target = processed.variants[1] || processed.variants[0];
+        if (autoCaptureRef.current) {
+          if (nextStreak >= 2) {
+            sharpStreakRef.current = 0;
+            setSharpStreak(0);
+            if (typeof captureSnapshotRef.current === 'function') {
+              await captureSnapshotRef.current();
+            }
+          }
+          return;
+        }
+
+        const processed = buildPreprocessedVariantsFromRGBA(imgData.data, gw, gh, { fastPreview: true });
+        const target = processed.variants[0];
         const vc = document.createElement('canvas');
         vc.width = processed.width;
         vc.height = processed.height;
         vc.getContext('2d').putImageData(new ImageData(target.rgba, processed.width, processed.height), 0, 0);
-        const tRes = await recognizeWithVariants([{ ...target, dataUrl: vc.toDataURL('image/png') }], {
+        const tRes = await recognizeWithVariants([{ ...target, dataUrl: vc.toDataURL('image/jpeg', 0.85) }], {
           fastMode: true,
         });
         if (!tRes.text || tRes.text.trim().length < 6) return;
@@ -353,10 +407,10 @@ export default function ScannerPage() {
         barcode,
         manualText: manual,
         userTypedProductName: userTypedName,
-        onStageChange: (stage) => {
+        onStageChange: (stage, msg) => {
           if (scanRunIdRef.current !== runId) return;
           setPipelineStage(stage);
-          setScanStageText(friendlyStageMessage(stage));
+          setScanStageText(msg || friendlyStageMessage(stage));
         },
       });
       if (scanRunIdRef.current !== runId) return;
@@ -380,6 +434,17 @@ export default function ScannerPage() {
         isNonLabel ||
         (!hasBannedToken && !hasIngredients && !hasFrontIdentity);
 
+      const gymCheck = isGymOrSportsNutritionProduct(extracted);
+      if (!gymCheck.valid) {
+        setIsScanning(false);
+        setUnreadableAlert({
+          extracted,
+          isNonGym: true,
+          reason: NON_GYM_PRODUCT_MESSAGE,
+        });
+        return;
+      }
+
       if (isClearlyUnusable) {
         setIsScanning(false);
         setUnreadableAlert({
@@ -389,19 +454,36 @@ export default function ScannerPage() {
         return;
       }
 
-      // Never fabricate ingredients, nutrition or scores from catalog entries on a front-only scan.
-      // Catalog matches still carry name, brand & catalogBanner onto /result/:id with an Add photo prompt.
-      const scoringExtraction = extracted;
+      // For single front-only or incomplete product photos (like tub shots or single-ingredient supplements),
+      // resolve verified catalog / manufacturer formulation so recognized commercial supplements render full analysis.
+      const nutCheck = normalizeNutritionSnapshot(extracted || {});
+      const hasFrontOrBrandIdentity = Boolean(
+        extracted?.productName || extracted?.brand || hasCatalogMatch
+      );
+      const needsFormulationLookup =
+        extracted?.isProductLabel !== false &&
+        hasFrontOrBrandIdentity &&
+        (extracted?.missingBackPanel ||
+          recognizedCount === 0 ||
+          (recognizedCount < 3 && !nutCheck.hasAnyNutrition));
+
+      let scoringExtraction = extracted;
+      if (needsFormulationLookup) {
+        setPipelineStage('Matching');
+        setScanStageText(`Looking up formulation for ${extracted.productName || extracted.brand}...`);
+        scoringExtraction = await resolveFrontProductFormulation(extracted);
+        if (scanRunIdRef.current !== runId) return;
+      }
 
       // Direct full pipeline: normalize + score + save + navigate straight to /result/:id
       const result = await scoreReviewedExtraction({
         extracted: scoringExtraction,
         healthProfile,
         useMLService: true,
-        onStageChange: (stage) => {
+        onStageChange: (stage, msg) => {
           if (scanRunIdRef.current !== runId) return;
           setPipelineStage(stage);
-          setScanStageText(friendlyStageMessage(stage));
+          setScanStageText(msg || friendlyStageMessage(stage));
         },
       });
       if (scanRunIdRef.current !== runId) return;
@@ -418,6 +500,7 @@ export default function ScannerPage() {
         thumbnailUrl: compactThumb,
       });
       setIsScanning(false);
+      setPhotoSlots([null, null, null, null]);
       navigate(`/result/${encodeURIComponent(stamped.id)}`, {
         state: { scanResult: stamped },
       });
@@ -499,6 +582,8 @@ export default function ScannerPage() {
       return;
     }
     try {
+      // Pre-warm OCR worker in background while user points camera so snap runs without WASM startup delay
+      getTesseractWorker().catch(() => {});
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: { ideal: requestedFacing }, width: { ideal: 1920 }, height: { ideal: 1080 } },
         audio: false,
@@ -511,7 +596,10 @@ export default function ScannerPage() {
         const caps = track.getCapabilities ? track.getCapabilities() : {};
         setTorchSupported(Boolean(caps.torch));
         if (caps.focusMode?.includes('continuous')) {
+          setFocusModeHint('Continuous autofocus ON');
           track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+        } else {
+          setFocusModeHint('Fixed focus — hold 15-20 cm steady');
         }
       }
       setTimeout(() => {
@@ -534,11 +622,31 @@ export default function ScannerPage() {
     c.width = videoRef.current.videoWidth;
     c.height = videoRef.current.videoHeight;
     c.getContext('2d').drawImage(videoRef.current, 0, 0, c.width, c.height);
-    const dataUrl = c.toDataURL('image/png');
+    const dataUrl = c.toDataURL('image/jpeg', 0.88);
+
+    if (twoStepMode && captureStep === 'front') {
+      setCapturedFrontUrl(dataUrl);
+      setCaptureStep('back');
+      sharpStreakRef.current = 0;
+      setSharpStreak(0);
+      setPhotoSlots([{ dataUrl, slot: 'Front' }, null, null, null]);
+      addToast('Front photo captured! Now point at Ingredients & Nutrition panel.', 'success');
+      return;
+    }
+
+    const photosToAnalyze =
+      twoStepMode && captureStep === 'back' && capturedFrontUrl
+        ? [capturedFrontUrl, dataUrl]
+        : [dataUrl];
+
+    const frontSlot = photosToAnalyze[0] ? { dataUrl: photosToAnalyze[0], slot: 'Front' } : null;
+    const backSlot = photosToAnalyze[1] ? { dataUrl: photosToAnalyze[1], slot: 'Ingredients' } : null;
     stopCamera();
-    setPhotoSlots([{ dataUrl, slot: 'Front' }, null, null, null]);
-    await launchExtraction({ files: [dataUrl] });
+    setPhotoSlots([frontSlot, backSlot, null, null]);
+    await launchExtraction({ files: photosToAnalyze });
   };
+
+  captureSnapshotRef.current = captureCameraSnapshot;
 
   const handleLockLiveResult = async () => {
     const names = liveStabilized.map((i) => i.displayName || i.matchedName);
@@ -600,6 +708,7 @@ export default function ScannerPage() {
       consumeScan();
       const stamped = saveScanToHistory(result);
       setIsScanning(false);
+      setPhotoSlots([null, null, null, null]);
       navigate(`/result/${encodeURIComponent(stamped.id)}`, { state: { scanResult: stamped } });
     } catch {
       if (scanRunIdRef.current !== runId) return;
@@ -636,8 +745,8 @@ export default function ScannerPage() {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <SectionHeader
           eyebrow="LABEL SCANNER WORKSPACE"
-          title="Scan any supplement label"
-          subtitle="Upload any supplement photo or open Live Camera for real-time scanning — get instant purity scores, ingredients, and nutrition."
+          title="Scan any gym supplement"
+          subtitle="Upload 1 clear photo or use Live Camera across all 12 gym categories — instant WADA 2026 anti-doping screen, purity score, and nutrition."
         />
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -701,25 +810,27 @@ export default function ScannerPage() {
 
       {/* Crop Modal View */}
       {cropTarget && (
-        <ImageCropper
-          imageSrc={cropTarget.dataUrl}
-          onConfirmCrop={async (rect) => {
-            const target = cropTarget;
-            setCropTarget(null);
-            await launchExtraction({
-              files: [target.dataUrl],
-              cropRect: rect,
-            });
-          }}
-          onScanFull={async () => {
-            const target = cropTarget;
-            setCropTarget(null);
-            await launchExtraction({
-              files: [target.dataUrl],
-            });
-          }}
-          onCancel={() => setCropTarget(null)}
-        />
+        <Suspense fallback={null}>
+          <ImageCropper
+            imageSrc={cropTarget.dataUrl}
+            onConfirmCrop={async (rect) => {
+              const target = cropTarget;
+              setCropTarget(null);
+              await launchExtraction({
+                files: [target.dataUrl],
+                cropRect: rect,
+              });
+            }}
+            onScanFull={async () => {
+              const target = cropTarget;
+              setCropTarget(null);
+              await launchExtraction({
+                files: [target.dataUrl],
+              });
+            }}
+            onCancel={() => setCropTarget(null)}
+          />
+        </Suspense>
       )}
 
       {/* Full-Screen Animated Scan Progress Overlay */}
@@ -743,7 +854,9 @@ export default function ScannerPage() {
                 {unreadableAlert.reason || FRIENDLY_UNREADABLE_MSG}
               </h2>
               <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-300">
-                Hold the label flat in even room lighting and make sure the ingredients box fills the frame.
+                {unreadableAlert.isNonGym
+                  ? 'GymScan validates protein powders, shakes, mass gainers, creatine, pre-workouts, BCAAs, fat burners, protein bars, electrolytes, and vitamins.'
+                  : 'Hold the label flat in even room lighting and make sure the product title or ingredients box fills the frame.'}
               </p>
             </div>
           </div>
@@ -809,6 +922,12 @@ export default function ScannerPage() {
               cameraError={cameraError}
               torchSupported={torchSupported}
               facingMode={facingMode}
+              focusModeHint={focusModeHint}
+              autoCaptureEnabled={autoCaptureEnabled}
+              sharpStreak={sharpStreak}
+              twoStepMode={twoStepMode}
+              captureStep={captureStep}
+              capturedFrontUrl={capturedFrontUrl}
               liveFrameCount={liveFrameCount}
               liveConfidence={liveConfidence}
               liveHint={liveHint}
@@ -820,6 +939,24 @@ export default function ScannerPage() {
                 setTorchOn((v) => !v);
               }}
               onSwitchCamera={(nextFacing) => startCamera(nextFacing)}
+              onToggleAutoCapture={() => setAutoCaptureEnabled((v) => !v)}
+              onToggleTwoStepMode={() => {
+                setTwoStepMode((v) => !v);
+                setCaptureStep('front');
+                setCapturedFrontUrl(null);
+              }}
+              onAnalyzeFrontOnly={async () => {
+                if (!capturedFrontUrl) return;
+                const url = capturedFrontUrl;
+                stopCamera();
+                await launchExtraction({ files: [url] });
+              }}
+              onResetCaptureStep={() => {
+                setCaptureStep('front');
+                setCapturedFrontUrl(null);
+                sharpStreakRef.current = 0;
+                setSharpStreak(0);
+              }}
               onLockLiveResult={handleLockLiveResult}
               onSnapPhoto={captureCameraSnapshot}
               onRetryCamera={() => startCamera(facingMode)}
@@ -827,32 +964,100 @@ export default function ScannerPage() {
           )}
 
           {activeTab === 'barcode' && (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!barcodeInput.trim()) return;
-                launchExtraction({ barcode: barcodeInput.trim() });
-              }}
-              className="space-y-4 max-w-lg"
-            >
-              <div className="space-y-1.5">
-                <label htmlFor="barcode-input" className="text-xs font-mono uppercase text-zinc-500">
-                  EAN / UPC Barcode
+            <div className="space-y-5 max-w-2xl">
+              <div className="flex flex-wrap gap-2.5">
+                <Button
+                  type="button"
+                  onClick={() => handleTabSwitch('camera')}
+                  disabled={isScanning}
+                >
+                  <Camera className="w-4 h-4" />
+                  <span>Scan Barcode with Camera</span>
+                </Button>
+
+                <label className="inline-flex items-center gap-2 px-4 py-2 rounded-xl gs-glass border border-zinc-300 dark:border-white/15 hover:border-limebolt-400/50 text-xs sm:text-sm font-semibold text-zinc-900 dark:text-white cursor-pointer transition">
+                  <Upload className="w-4 h-4 text-limebolt-500" />
+                  <span>Upload Barcode Photo</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!file) return;
+                      const dataUrl = await new Promise((resolve, reject) => {
+                        const r = new FileReader();
+                        r.onload = () => resolve(r.result);
+                        r.onerror = () => reject(new Error('Could not read barcode image'));
+                        r.readAsDataURL(file);
+                      });
+                      const decoded = await detectBarcodeFromCanvasOrImage(dataUrl);
+                      if (decoded) {
+                        setBarcodeInput(decoded);
+                        addToast(`Barcode #${decoded} decoded cleanly.`, 'success');
+                        launchExtraction({ barcode: decoded });
+                      } else {
+                        addToast('No crisp barcode found — scanning visible label instead.', 'info');
+                        launchExtraction({ files: [dataUrl] });
+                      }
+                    }}
+                  />
                 </label>
-                <input
-                  id="barcode-input"
-                  type="text"
-                  value={barcodeInput}
-                  onChange={(e) => setBarcodeInput(e.target.value)}
-                  placeholder="e.g. 748927056587"
-                  className="w-full px-4 py-3 rounded-xl gs-glass font-mono text-sm text-zinc-950 dark:text-white outline-none focus-visible:ring-2 focus-visible:ring-limebolt-400"
-                />
               </div>
-              <Button type="submit" disabled={!barcodeInput.trim() || isScanning}>
-                <Barcode className="w-4 h-4" />
-                <span>Lookup Product in Open Food Facts</span>
-              </Button>
-            </form>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!barcodeInput.trim()) return;
+                  launchExtraction({ barcode: barcodeInput.trim() });
+                }}
+                className="space-y-3"
+              >
+                <div className="space-y-1.5">
+                  <label htmlFor="barcode-input" className="text-xs font-mono uppercase text-zinc-500">
+                    Or Enter EAN / UPC Barcode Number
+                  </label>
+                  <div className="flex flex-col sm:flex-row gap-2.5">
+                    <input
+                      id="barcode-input"
+                      type="text"
+                      value={barcodeInput}
+                      onChange={(e) => setBarcodeInput(e.target.value)}
+                      placeholder="e.g. 748927056587 or 8906116950016"
+                      className="flex-1 px-4 py-3 rounded-xl gs-glass font-mono text-sm text-zinc-950 dark:text-white outline-none focus-visible:ring-2 focus-visible:ring-limebolt-400"
+                    />
+                    <Button type="submit" disabled={!barcodeInput.trim() || isScanning}>
+                      <Barcode className="w-4 h-4" />
+                      <span>Lookup Barcode</span>
+                    </Button>
+                  </div>
+                </div>
+              </form>
+
+              <div className="space-y-2 pt-2 border-t border-zinc-900/10 dark:border-white/10">
+                <p className="text-[11px] font-mono uppercase tracking-wider text-zinc-500">
+                  Quick Sample Supplement Barcodes (1-Click Test)
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {SAMPLE_BARCODES.map((b) => (
+                    <button
+                      key={b.code}
+                      type="button"
+                      disabled={isScanning}
+                      onClick={() => {
+                        setBarcodeInput(b.code);
+                        launchExtraction({ barcode: b.code });
+                      }}
+                      className="px-3 py-1.5 rounded-xl gs-glass border border-zinc-900/10 dark:border-white/10 hover:border-limebolt-400/50 text-left cursor-pointer transition"
+                    >
+                      <span className="block text-xs font-semibold text-zinc-900 dark:text-white">{b.label}</span>
+                      <span className="block text-[10px] font-mono text-zinc-500">#{b.code} • {b.hint}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
           )}
 
           {activeTab === 'manual' && (
@@ -901,7 +1106,15 @@ export default function ScannerPage() {
           )}
 
           {activeTab === 'demo' && (
-            <DemoProductLibrary healthProfile={healthProfile} />
+            <Suspense
+              fallback={
+                <div className="py-10 text-center text-xs font-mono text-zinc-500">
+                  Loading Demo Product Library...
+                </div>
+              }
+            >
+              <DemoProductLibrary healthProfile={healthProfile} />
+            </Suspense>
           )}
         </GlassCard>
       )}

@@ -2,11 +2,11 @@ import React, { useRef, useState } from 'react';
 import { Upload, X, Crop, CheckCircle2, Plus } from 'lucide-react';
 
 export const PHOTO_SLOT_DEFS = [
-  { id: 'front', label: 'Label / Product Photo', hint: 'Ingredients panel or front of pack' },
+  { id: 'front', label: 'Product Photo', hint: '1 clear front jar, label, or pouch photo' },
   {
     id: 'ingredients',
     label: 'Extra Panel (Optional)',
-    hint: 'Optional second angle if front & back are separate',
+    hint: 'Optional ingredients or nutrition panel photo',
   },
   { id: 'nutrition', label: 'Extra Nutrition (Optional)', hint: 'Optional zoomed macro table' },
   { id: 'warnings', label: 'Warnings (Optional)', hint: 'Optional allergens & cautions' },
@@ -87,10 +87,10 @@ export default function PhotoSlots({
           </div>
           <div className="space-y-1.5">
             <p className="text-base sm:text-lg font-display font-bold text-zinc-950 dark:text-white">
-              Upload Label Photo
+              Upload 1 Gym Product Photo
             </p>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-md mx-auto">
-              Drag &amp; drop a supplement jar or ingredients panel photo, or click anywhere to browse.
+              Upload or snap 1 clear gym product photo — no separate ingredients photo required. Extra angles stay optional.
             </p>
           </div>
         </div>

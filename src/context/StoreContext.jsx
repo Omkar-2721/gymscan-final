@@ -2,7 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import { useAuth } from './AuthContext';
 import { authFetch } from '../lib/apiClient';
 import { checkMLHealth } from '../utils/mlService';
-import { readSharedReportFromUrl } from '../utils/pdfReport';
+import { readSharedReportFromUrl } from '../utils/shareReport';
 import { normalizeResult } from '../scan/resultSchema';
 
 const StoreContext = createContext(null);
@@ -121,6 +121,14 @@ export function StoreProvider({ children }) {
     checking: true,
     status: 'checking',
   });
+  const [apiHealth, setApiHealth] = useState({
+    online: false,
+    checked: false,
+    status: 'checking',
+    chosenModel: null,
+    availableModels: [],
+    geminiConfigured: false,
+  });
 
   const refreshMlHealth = useCallback(async () => {
     setMlHealth((prev) => ({ ...prev, checking: true }));
@@ -129,24 +137,64 @@ export function StoreProvider({ children }) {
     return res;
   }, []);
 
+  const refreshApiHealth = useCallback(async () => {
+    try {
+      const [hRes, sRes] = await Promise.allSettled([
+        fetch('/api/health', { cache: 'no-store' }),
+        fetch('/api/scan/status', { cache: 'no-store' }),
+      ]);
+      const hJson = hRes.status === 'fulfilled' && hRes.value.ok ? await hRes.value.json() : null;
+      const sJson = sRes.status === 'fulfilled' && sRes.value.ok ? await sRes.value.json() : null;
+      const online = Boolean(hJson?.ok || hJson?.status === 'ok' || sJson);
+      const next = {
+        online,
+        checked: true,
+        status: online ? 'online' : 'offline',
+        chosenModel: sJson?.model || hJson?.geminiModel || hJson?.gemini?.model || null,
+        availableModels: sJson?.availableModels || [],
+        geminiTest: sJson?.geminiTest || null,
+        geminiConfigured: Boolean(sJson?.geminiConfigured || hJson?.geminiConfigured || hJson?.gemini?.configured),
+      };
+      setApiHealth(next);
+      return next;
+    } catch {
+      const fallback = {
+        online: false,
+        checked: true,
+        status: 'offline',
+        chosenModel: null,
+        availableModels: [],
+        geminiTest: null,
+        geminiConfigured: false,
+      };
+      setApiHealth(fallback);
+      return fallback;
+    }
+  }, []);
+
+  useEffect(() => {
+    const tid = setTimeout(() => {
+      refreshApiHealth();
+    }, 350);
+    return () => clearTimeout(tid);
+  }, [refreshApiHealth]);
+
   useEffect(() => {
     let cancelled = false;
     let timerId = null;
-    let attempts = 0;
 
     const pollHealth = async () => {
-      attempts += 1;
       const res = await checkMLHealth();
       if (cancelled) return;
       setMlHealth({ ...res, checking: false });
-      if (!res.online && attempts < 4) {
-        timerId = setTimeout(pollHealth, 4000);
-      }
+      // Back off cleanly (45-60s) to avoid background network contention in deployed/serverless views
+      timerId = setTimeout(pollHealth, res.online ? 45000 : 60000);
     };
 
-    pollHealth();
+    const bootId = setTimeout(pollHealth, 450);
     return () => {
       cancelled = true;
+      clearTimeout(bootId);
       if (timerId) clearTimeout(timerId);
     };
   }, []);
@@ -348,6 +396,8 @@ export function StoreProvider({ children }) {
         toggleTheme,
         mlHealth,
         refreshMlHealth,
+        apiHealth,
+        refreshApiHealth,
         scanHistory,
         savedItems,
         historyHydrated,

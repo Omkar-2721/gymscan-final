@@ -15,13 +15,21 @@
       name="description"
       content="Evidence-first supplement scanner: detect WADA banned substances, amino spiking, hidden proprietary blends, claim mismatches, and clean Smart Swaps."
     />
-    <!-- Google Fonts: Space Grotesk (Display), Inter (Body), JetBrains Mono (Step & Score Metrics) -->
+    <!-- Google Fonts: Space Grotesk (Display), Inter (Body), JetBrains Mono (non-blocking) -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
+      rel="preload"
+      as="style"
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
-      rel="stylesheet"
+      onload="this.onload=null;this.rel='stylesheet'"
     />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
   </head>
   <body class="min-h-full transition-colors duration-300 font-sans">
     <div id="root"></div>

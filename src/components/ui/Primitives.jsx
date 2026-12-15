@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { ChevronDown, Globe, Inbox, X } from 'lucide-react';
 import { useI18n } from '../../context/I18nContext';
 
@@ -219,9 +219,13 @@ export function ScoreGauge({ score = null, blocked = false, size = 104, label = 
   );
 }
 
-export function IngredientRow({ name, status = 'SAFE', reason, unrecognized = false, index }) {
-  const [expanded, setExpanded] = useState(false);
+export function IngredientRow({ name, status = 'SAFE', reason, unrecognized = false, index, defaultExpanded = false }) {
+  const [expanded, setExpanded] = useState(Boolean(defaultExpanded));
   const badgeKey = unrecognized ? 'UNRECOGNIZED' : String(status || 'SAFE').toUpperCase();
+
+  useEffect(() => {
+    setExpanded(Boolean(defaultExpanded));
+  }, [defaultExpanded]);
 
   return (
     <div className="border-b last:border-b-0 border-zinc-900/10 dark:border-white/10 py-2.5 px-3">

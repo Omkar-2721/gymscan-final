@@ -1,4 +1,8 @@
-import { scanTextForBannedAndContamination, BANNED_LIST_DISCLAIMER } from '../data/bannedSubstances.js';
+import {
+  scanTextForBannedAndContamination,
+  evaluateWadaCompliance,
+  BANNED_LIST_DISCLAIMER,
+} from '../data/bannedSubstances.js';
 import { RAW_CATALOG_ITEMS } from '../data/supplementCatalog.js';
 import { enforcePostScoringRules, getMlBaseUrl } from '../utils/mlService.js';
 import { parseLabelAndMatch, extractMacrosFromOCR } from '../utils/ocrEngine.js';
@@ -135,22 +139,35 @@ export function evaluateCombinationRules(normalizedItems, extracted) {
     });
   }
 
-  // Rule 5: Free-form cheap aminos in protein powder (amino-spiking combination)
-  const hasWheyOrProtein = hasAny(/whey|casein|milk protein|protein blend/);
-  const freeFormCount = [
-    hasAny(/\bglycine\b/),
-    hasAny(/\btaurine\b/),
-    hasAny(/\bl-alanine|\balanine\b/),
-    hasAny(/\bcreatine\b/),
-  ].filter(Boolean).length;
+  // Rule 5: Free-form cheap aminos / nitrogen fillers in protein powder (works on unseen products too)
+  const hasWheyOrProtein = hasAny(/whey|casein|milk protein|protein blend|pea protein|soy protein|mass gainer/);
+  const freeFormMatchers = [
+    /\bglycine\b/,
+    /\btaurine\b/,
+    /\bl-alanine|\balanine\b/,
+    /\bcreatine\b/,
+    /\bglutamine peptides?\b|\bl-glutamine\b/,
+    /\b(?:l-)?arginine\b/,
+    /\b(?:l-)?proline\b|\b(?:l-)?serine\b/,
+    /\bbeta[\s-]*alanine\b|\bbetaine\b|\btrimethylglycine\b/,
+    /\bfree[\s-]*form\s+amino|\bnitrogen\s*(?:matrix|blend)|\bamino\s*(?:spiking|matrix)\b/,
+  ];
+  const freeFormCount = freeFormMatchers.filter((re) => hasAny(re)).length;
+  const earlyTop4Filler = names
+    .slice(0, 4)
+    .some((n) =>
+      /\b(?:glycine|taurine|l-alanine|alanine|glutamine peptides?|l-proline|l-serine|free[\s-]*form\s+amino)\b/.test(
+        n
+      )
+    );
 
-  if (hasWheyOrProtein && freeFormCount >= 2) {
+  if (hasWheyOrProtein && (freeFormCount >= 2 || earlyTop4Filler)) {
     alerts.push({
       id: 'AMINO_SPIKING_PATTERN',
       severity: 'AVOID',
       title: 'Amino-Spiking Pattern Detected',
       detail:
-        'Protein formula lists multiple inexpensive non-protein nitrogenous amino acids (e.g., Glycine/Taurine/Creatine) that inflate Kjeldahl lab protein counts.',
+        'Protein formula lists inexpensive free-form nitrogenous amino fillers (e.g., Glycine, Taurine, Alanine, Glutamine Peptides, or Creatine) that inflate lab protein numbers.',
       penalty: 16,
     });
   }
@@ -417,6 +434,15 @@ function buildBlockedResult({
   const spikingRule = combinationAlerts.find((a) => a.id === 'AMINO_SPIKING_PATTERN');
   const avoidCount = decoratedItems.filter((i) => i.badge === 'AVOID').length;
   const cautionCount = decoratedItems.filter((i) => i.badge === 'CAUTION').length;
+  const wadaStatus = evaluateWadaCompliance({
+    ingredients: decoratedItems,
+    proprietaryBlends: extracted?.proprietaryBlends || [],
+    bannedDetected: bannedList,
+    contaminationDetected: contamList,
+    missingBackPanel: Boolean(missingBackPanel || extracted?.missingBackPanel),
+    catalogMatchUsed: Boolean(extracted?.catalogMatchUsed),
+    rawText: extracted?.rawText || '',
+  });
 
   return normalizeResult({
     id: 'scan-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
@@ -428,8 +454,12 @@ function buildBlockedResult({
     brand: extracted?.brand || 'Unknown Brand',
     category: extracted?.category || 'Unknown',
     isProductLabel: !isNonLabel,
+    photoType: extracted?.photoType || [],
     photoTypes: extracted?.photoTypes || [],
+    missingParts: Array.isArray(extracted?.missingParts) ? extracted.missingParts : [],
     missingBackPanel: Boolean(missingBackPanel || extracted?.missingBackPanel),
+    servingsPerContainer: extracted?.servingsPerContainer ?? null,
+    nutritionRows: Array.isArray(extracted?.nutritionRows) ? extracted.nutritionRows : [],
     wasAnalyzed: false,
     scoreBlocked: true,
     purityScore: null,
@@ -443,6 +473,7 @@ function buildBlockedResult({
     personalizationAlerts: profileEval?.alerts || [],
     bannedSubstancesDetected: bannedList,
     contaminationRisksDetected: contamList,
+    wadaStatus,
     smartSwaps,
     cleanAlternatives: smartSwaps?.items || [],
     saferAlternatives: smartSwaps?.items || [],
@@ -480,6 +511,9 @@ function buildBlockedResult({
       rawExtractionJson: extracted,
       engineUsed: extracted?.engineUsed,
       modelUsed: extracted?.modelUsed || null,
+      chosenModel: extracted?.chosenModel || extracted?.modelUsed || null,
+      availableModels: extracted?.availableModels || [],
+      extractionTimingMs: extracted?.timingMs ?? null,
       requestStats: extracted?.requestStats || null,
       fieldConfidence: extracted?.fieldConfidence,
       rulesTriggered: [
@@ -566,6 +600,15 @@ function finalizeScoredResult({
   });
 
   const nut = normalizeNutritionSnapshot(extracted || {});
+  const wadaStatus = evaluateWadaCompliance({
+    ingredients: decoratedItems,
+    proprietaryBlends: extracted?.proprietaryBlends || [],
+    bannedDetected: bannedScan.bannedDetected,
+    contaminationDetected: bannedScan.contaminationDetected,
+    missingBackPanel: false,
+    catalogMatchUsed: Boolean(extracted?.catalogMatchUsed),
+    rawText: extracted?.rawText || '',
+  });
   return normalizeResult({
     id: 'scan-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
     source: extracted?.source || (extracted?.isDemoSample ? 'demo' : 'scan'),
@@ -576,8 +619,12 @@ function finalizeScoredResult({
     brand: extracted?.brand || 'Unknown Brand',
     category: extracted?.category || 'Supplement',
     isProductLabel: true,
+    photoType: extracted?.photoType || [],
     photoTypes: extracted?.photoTypes || [],
+    missingParts: Array.isArray(extracted?.missingParts) ? extracted.missingParts : [],
     missingBackPanel: false,
+    servingsPerContainer: extracted?.servingsPerContainer ?? null,
+    nutritionRows: Array.isArray(extracted?.nutritionRows) ? extracted.nutritionRows : [],
     wasAnalyzed: true,
     purityScore: finalScore,
     scoreBlocked: false,
@@ -590,6 +637,7 @@ function finalizeScoredResult({
     personalizationAlerts: profileEval.alerts,
     bannedSubstancesDetected: bannedScan.bannedDetected,
     contaminationRisksDetected: bannedScan.contaminationDetected,
+    wadaStatus,
     smartSwaps,
     cleanAlternatives: smartSwaps.items,
     saferAlternatives: smartSwaps.items,
@@ -632,6 +680,9 @@ function finalizeScoredResult({
       rawExtractionJson: extracted,
       engineUsed: extracted?.engineUsed,
       modelUsed: extracted?.modelUsed || null,
+      chosenModel: extracted?.chosenModel || extracted?.modelUsed || null,
+      availableModels: extracted?.availableModels || [],
+      extractionTimingMs: extracted?.timingMs ?? null,
       requestStats: extracted?.requestStats || null,
       fieldConfidence: extracted?.fieldConfidence,
       rulesTriggered,
@@ -704,7 +755,18 @@ export function evaluateDeterministicBaseline({
           extracted?.brand))
   );
 
-  const enoughIngredientsRead = recognizedCount >= 3;
+  const isPureSingleActive =
+    totalCount >= 1 &&
+    totalCount <= 2 &&
+    recognizedCount === totalCount &&
+    unrecognizedRatio === 0 &&
+    !allNutritionUnknown &&
+    items.some((it) =>
+      /creatine|glutamine|citrulline|beta.?alanine|carnitine|taurine|arginine|whey\s+protein\s+isolate|whey\s+protein\s+concentrate|pea\s+protein|casein|collagen|electrolyte/i.test(
+        it.canonicalName || it.displayName || ''
+      )
+    );
+  const enoughIngredientsRead = recognizedCount >= 3 || isPureSingleActive;
 
   const missingDataReasons = [];
   if (isNonLabel) {
@@ -811,6 +873,15 @@ export function evaluateDeterministicBaseline({
   );
   const avoidCount = decoratedItems.filter((i) => i.badge === 'AVOID').length;
   const cautionCount = decoratedItems.filter((i) => i.badge === 'CAUTION').length;
+  const wadaStatus = evaluateWadaCompliance({
+    ingredients: decoratedItems,
+    proprietaryBlends: extracted?.proprietaryBlends || [],
+    bannedDetected: bannedScan.bannedDetected,
+    contaminationDetected: bannedScan.contaminationDetected,
+    missingBackPanel: Boolean(missingBackPanel || extracted?.missingBackPanel),
+    catalogMatchUsed: Boolean(extracted?.catalogMatchUsed),
+    rawText: extracted?.rawText || '',
+  });
   const contamCount = bannedScan.contaminationDetected.length;
   const sweetenerCount = decoratedItems.filter((i) =>
     /sucralose|acesulfame|aspartame|saccharin|neotame|maltitol|sorbitol/i.test(i.name)
@@ -1016,11 +1087,15 @@ export async function analyzeNormalizedProduct({
             artificial_sweetener_count: c.sweetenerCount,
             artificial_color_count: c.colorCount,
             sugar_g: c.sugarG ?? 0,
-            protein_per_serving_g: c.proteinG ?? 20,
-            serving_size_g: c.servingG ?? 32,
-            protein_percent: c.proteinG != null && c.servingG ? (c.proteinG / c.servingG) * 100 : null,
+            protein_per_serving_g: c.proteinG ?? 0,
+            serving_size_g: c.servingG ?? 30,
+            protein_percent: c.proteinG != null && c.servingG ? (c.proteinG / c.servingG) * 100 : 0,
             spiking_risk_probability: mlSpikingProb,
-            blend_transparency: c.hasPropBlend ? 0.2 : 1.0,
+            blend_transparency: c.hasPropBlend
+              ? (extracted?.proprietaryBlends || []).some((b) => b?.totalAmount)
+                ? 0.45
+                : 0.15
+              : 1.0,
             unrecognized_ratio: normalized?.unrecognizedRatio ?? 0,
             ocr_match_confidence: c.ocrMatchConfFrac,
             recognized_count: c.recognizedCount,
@@ -1217,37 +1292,54 @@ export async function analyzeTextWithMLFallback(
 
 let cachedScoredCatalog = null;
 
+export function scoreCatalogItem(item) {
+  if (!item) return null;
+  const { extracted, normalized } = buildInputFromRawText(
+    item.ingredientsText,
+    item.name,
+    item.brand,
+    {
+      category: item.category,
+      proteinG: item.proteinG,
+      servingSizeG: item.servingSizeG,
+      sugarG: item.sugarG,
+      calories: item.calories,
+      carbsG: item.carbsG,
+      fatG: item.fatG,
+    },
+    null,
+    { trustedCatalogEntry: true }
+  );
+  const analyzed = evaluateDeterministicBaseline({ extracted, normalized }).result;
+  return {
+    ...analyzed,
+    id: item.id,
+    priceINR: item.priceINR,
+    whyBetter: item.whyBetter || analyzed.verdict,
+    ingredientsText: item.ingredientsText,
+  };
+}
+
+export function findScoredCatalogProductById(id) {
+  if (!id) return null;
+  if (cachedScoredCatalog) {
+    return cachedScoredCatalog.find((s) => s.id === id) || null;
+  }
+  const raw = RAW_CATALOG_ITEMS.find((p) => p.id === id);
+  return raw ? scoreCatalogItem(raw) : null;
+}
+
+export function getInitialScoredCatalogSample(count = 2) {
+  if (cachedScoredCatalog) return cachedScoredCatalog.slice(0, count);
+  return RAW_CATALOG_ITEMS.slice(0, count).map(scoreCatalogItem);
+}
+
 /**
  * Scores every product in src/data/supplementCatalog.js using the exact same single engine
  * as Scanner, Compare, and GymGuard so numbers are 100% identical across the entire app.
  */
 export function getScoredSupplementCatalog() {
   if (cachedScoredCatalog) return cachedScoredCatalog;
-  cachedScoredCatalog = RAW_CATALOG_ITEMS.map((item) => {
-    const { extracted, normalized } = buildInputFromRawText(
-      item.ingredientsText,
-      item.name,
-      item.brand,
-      {
-        category: item.category,
-        proteinG: item.proteinG,
-        servingSizeG: item.servingSizeG,
-        sugarG: item.sugarG,
-        calories: item.calories,
-        carbsG: item.carbsG,
-        fatG: item.fatG,
-      },
-      null,
-      { trustedCatalogEntry: true }
-    );
-    const analyzed = evaluateDeterministicBaseline({ extracted, normalized }).result;
-    return {
-      ...analyzed,
-      id: item.id,
-      priceINR: item.priceINR,
-      whyBetter: item.whyBetter || analyzed.verdict,
-      ingredientsText: item.ingredientsText,
-    };
-  });
+  cachedScoredCatalog = RAW_CATALOG_ITEMS.map(scoreCatalogItem);
   return cachedScoredCatalog;
 }

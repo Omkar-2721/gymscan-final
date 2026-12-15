@@ -15,10 +15,11 @@ import { useAuth } from '../context/AuthContext';
 import { useStore } from '../context/StoreContext';
 import { useI18n } from '../context/I18nContext';
 import { LanguageSwitcher, Button } from './ui/Primitives';
+import { prefetchRoute } from '../utils/routePreloaders';
 
 export default function Navbar() {
   const { user, logout, currentPlanId, currentPlan, isPaidPlan } = useAuth();
-  const { isDarkMode, toggleTheme, mlHealth, savedItems, scanHistory } = useStore();
+  const { isDarkMode, toggleTheme, savedItems, scanHistory } = useStore();
   const { t } = useI18n();
   const navigate = useNavigate();
 
@@ -59,7 +60,14 @@ export default function Navbar() {
         {/* Center: Desktop Links */}
         <nav className="hidden xl:flex items-center gap-1">
           {navLinks.map((lnk) => (
-            <NavLink key={lnk.to} to={lnk.to} className={linkClass}>
+            <NavLink
+              key={lnk.to}
+              to={lnk.to}
+              className={linkClass}
+              onMouseEnter={() => prefetchRoute(lnk.to)}
+              onFocus={() => prefetchRoute(lnk.to)}
+              onTouchStart={() => prefetchRoute(lnk.to)}
+            >
               <span>{lnk.label}</span>
               {typeof lnk.count === 'number' && lnk.count > 0 && (
                 <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-zinc-900/10 dark:bg-white/10">
@@ -72,14 +80,6 @@ export default function Navbar() {
 
         {/* Right: Controls */}
         <div className="flex items-center gap-2">
-          <span
-            className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-mono font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/35 select-none"
-            title="Vision OCR & Deterministic Purity Engine Active"
-          >
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-            <span>{mlHealth?.online ? t.nav.mlOnline : t.nav.aiLive}</span>
-          </span>
-
           <div className="hidden md:block">
             <LanguageSwitcher />
           </div>

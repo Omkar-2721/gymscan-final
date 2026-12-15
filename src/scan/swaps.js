@@ -2,10 +2,17 @@ import PRODUCTS_DB from '../data/products.json' with { type: 'json' };
 
 function normalizeCatGroup(category) {
   const c = (category || '').toLowerCase();
-  if (/pre[\s-]*workout|energy|fat burner|stim/.test(c)) return 'preworkout';
+  if (/electrolyte|hydration/.test(c)) return 'electrolytes';
+  if (/vitamin|mineral|multi|omega|fish oil/.test(c)) return 'vitamins';
+  if (/shake|rtd|smoothie|lassi/.test(c)) return 'shake';
+  if (/energy drink|fitness beverage/.test(c)) return 'energy';
+  if (/fat burner|thermogenic/.test(c)) return 'fatburner';
+  if (/bcaa|eaa|intra/.test(c)) return 'bcaa';
+  if (/pre[\s-]*workout|stim/.test(c)) return 'preworkout';
   if (/creatine/.test(c)) return 'creatine';
   if (/gainer|mass/.test(c)) return 'gainer';
   if (/bar|snack/.test(c)) return 'bar';
+  if (/plant|vegan/.test(c)) return 'plant';
   return 'protein';
 }
 

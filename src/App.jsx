@@ -5,7 +5,7 @@ import { AuthProvider } from './context/AuthContext';
 import { I18nProvider } from './context/I18nContext';
 import { ToastProvider } from './context/ToastContext';
 import { StoreProvider } from './context/StoreContext';
-import { readSharedReportFromUrl } from './utils/pdfReport';
+import { readSharedReportFromUrl } from './utils/shareReport';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import {
@@ -16,17 +16,34 @@ import {
 import LandingPage from './pages/LandingPage';
 import { SkeletonCard, GlassCard, Button } from './components/ui/Primitives';
 
-const ScannerPage = lazy(() => import('./pages/ScannerPage'));
-const DemoLibraryPage = lazy(() => import('./pages/DemoLibraryPage'));
-const ResultPage = lazy(() => import('./pages/ResultPage'));
-const ComparePage = lazy(() => import('./pages/ComparePage'));
-const SavedPage = lazy(() => import('./pages/SavedPage'));
-const HistoryPage = lazy(() => import('./pages/HistoryPage'));
-const PricingPage = lazy(() => import('./pages/PricingPage'));
-const AuthPage = lazy(() => import('./pages/AuthPage'));
-const VerifyEmailPage = lazy(() => import('./pages/VerifyEmailPage'));
-const GymGuardPage = lazy(() => import('./pages/GymGuardPage'));
-const AboutShowcasePage = lazy(() => import('./pages/AboutShowcasePage'));
+import {
+  loadScannerPage,
+  loadDemoLibraryPage,
+  loadResultPage,
+  loadComparePage,
+  loadSavedPage,
+  loadHistoryPage,
+  loadPricingPage,
+  loadUpiCheckoutPage,
+  loadAuthPage,
+  loadVerifyEmailPage,
+  loadGymGuardPage,
+  loadAboutShowcasePage,
+  prefetchRoute,
+} from './utils/routePreloaders';
+
+const ScannerPage = lazy(loadScannerPage);
+const DemoLibraryPage = lazy(loadDemoLibraryPage);
+const ResultPage = lazy(loadResultPage);
+const ComparePage = lazy(loadComparePage);
+const SavedPage = lazy(loadSavedPage);
+const HistoryPage = lazy(loadHistoryPage);
+const PricingPage = lazy(loadPricingPage);
+const UpiCheckoutPage = lazy(loadUpiCheckoutPage);
+const AuthPage = lazy(loadAuthPage);
+const VerifyEmailPage = lazy(loadVerifyEmailPage);
+const GymGuardPage = lazy(loadGymGuardPage);
+const AboutShowcasePage = lazy(loadAboutShowcasePage);
 const TermsPage = lazy(() =>
   import('./pages/LegalAndNotFoundPages').then((m) => ({ default: m.TermsPage }))
 );
@@ -90,6 +107,18 @@ function ScrollAndShareWatcher() {
     }
   }, [search, pathname, navigate]);
 
+  // Warm primary /scan chunk gently on idle; other routes prefetch cleanly on hover/focus
+  useEffect(() => {
+    const prefetch = () => prefetchRoute('/scan');
+    const rIC = typeof window !== 'undefined' && window.requestIdleCallback;
+    if (rIC) {
+      const id = rIC(prefetch, { timeout: 2200 });
+      return () => window.cancelIdleCallback?.(id);
+    }
+    const tid = setTimeout(prefetch, 1400);
+    return () => clearTimeout(tid);
+  }, []);
+
   return null;
 }
 
@@ -115,6 +144,7 @@ export default function App() {
                         <Route path="/saved" element={<ProtectedRoute><SavedPage /></ProtectedRoute>} />
                         <Route path="/history" element={<ProtectedRoute><HistoryPage /></ProtectedRoute>} />
                         <Route path="/pricing" element={<ProtectedRoute><PricingPage /></ProtectedRoute>} />
+                        <Route path="/checkout/:planId" element={<ProtectedRoute><UpiCheckoutPage /></ProtectedRoute>} />
                         <Route path="/auth" element={<GuestOnlyRoute><AuthPage /></GuestOnlyRoute>} />
                         <Route path="/verify-email" element={<VerifyEmailOnlyRoute><VerifyEmailPage /></VerifyEmailOnlyRoute>} />
                         <Route path="/guardian" element={<ProtectedRoute><GymGuardPage /></ProtectedRoute>} />

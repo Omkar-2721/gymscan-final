@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { Star, Search, Trash2, ArrowRight, StickyNote, FileDown, Loader2 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { useToast } from '../context/ToastContext';
-import { downloadScanReportPDF } from '../utils/pdfReport';
 import {
   Button,
   GlassCard,
@@ -30,6 +29,7 @@ export default function SavedPage() {
     if (downloadingId) return;
     setDownloadingId(id);
     try {
+      const { downloadScanReportPDF } = await import('../utils/pdfReport');
       const res = await downloadScanReportPDF(item);
       addToast(`Downloaded ${res?.filename || 'PDF report'}.`, 'success');
     } catch {
