@@ -96,12 +96,12 @@ def ensure_datasets():
         try:
             df_existing = pd.read_csv(scores_path)
             existing_cols = set(df_existing.columns)
-            if not set(SCORE_FEATURES).issubset(existing_cols) or len(df_existing) < 2800:
+            if not set(SCORE_FEATURES).issubset(existing_cols) or len(df_existing) < 3500:
                 rebuild_scores = True
         except Exception:
             rebuild_scores = True
     if rebuild_scores:
-        build_scores_dataset(n_rows=3000)
+        build_scores_dataset(n_rows=3600)
 
 
 def _load_banned_rows():
@@ -161,15 +161,16 @@ def train_ingredient_classifier():
 
     best_name = None
     best_pipe = None
-    best_f1 = -1.0
+    best_cv_f1 = -1.0
     candidate_results = {}
 
     skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
     for name, pipe in candidates.items():
+        # Strictly run 5-fold Stratified CV on (X_train, y_train) ONLY — never on holdout X_test/y_test
         cv_out = cross_validate(
             pipe,
-            X,
-            y,
+            X_train,
+            y_train,
             cv=skf,
             scoring={"acc": "accuracy", "f1": "f1_macro"},
         )
@@ -177,39 +178,67 @@ def train_ingredient_classifier():
         cv_f1 = float(np.mean(cv_out["test_f1"]))
         cv_f1_std = float(np.std(cv_out["test_f1"]))
 
-        pipe.fit(X_train, y_train)
-        preds = pipe.predict(X_test)
-        acc = float(accuracy_score(y_test, preds))
-        prec, rec, f1, _ = precision_recall_fscore_support(y_test, preds, average="macro", zero_division=0)
         candidate_results[name] = {
             "cv_accuracy": round(cv_acc, 4),
             "cv_f1_macro": round(cv_f1, 4),
             "cv_f1_std": round(cv_f1_std, 4),
-            "accuracy": round(acc, 4),
-            "precision_macro": round(float(prec), 4),
-            "recall_macro": round(float(rec), 4),
-            "f1_macro": round(float(f1), 4),
+            "probability_calibrated": name == "LinearSVM_Calibrated",
         }
         print(
-            f"Candidate [{name}] -> 5-Fold CV F1: {cv_f1:.4f} (+/-{cv_f1_std:.4f}) | "
-            f"Test Acc: {acc:.4f} | Prec: {prec:.4f} | Rec: {rec:.4f} | F1: {f1:.4f}"
+            f"Candidate [{name}] -> Train-Only 5-Fold CV Acc: {cv_acc:.4f} | "
+            f"Train-Only 5-Fold CV Macro-F1: {cv_f1:.4f} (+/-{cv_f1_std:.4f})"
         )
-        if f1 > best_f1:
-            best_f1 = f1
+        # Select winning model strictly using mean CV macro-F1
+        if cv_f1 > best_cv_f1:
+            best_cv_f1 = cv_f1
             best_name = name
             best_pipe = pipe
 
+    # Evaluate the selected winning model ONCE on (X_test, y_test)
+    best_pipe.fit(X_train, y_train)
     best_preds = best_pipe.predict(X_test)
+    acc = float(accuracy_score(y_test, best_preds))
+    prec, rec, f1, _ = precision_recall_fscore_support(y_test, best_preds, average="macro", zero_division=0)
     cm = confusion_matrix(y_test, best_preds, labels=CLASS_ORDER)
 
-    print(f"\nSelected Classifier: {best_name}")
-    print("\nClassification Report (Holdout Test Set):")
+    holdout_metrics = {
+        **candidate_results[best_name],
+        "accuracy": round(acc, 4),
+        "precision_macro": round(float(prec), 4),
+        "recall_macro": round(float(rec), 4),
+        "f1_macro": round(float(f1), 4),
+        "selected_via": "train_only_5fold_cv_f1_macro",
+    }
+    candidate_results[best_name] = holdout_metrics
+
+    print(f"\nSelected Classifier (by Train-Only 5-Fold CV Macro-F1={best_cv_f1:.4f}): {best_name}")
+    print(f"Once-Evaluated Holdout Test -> Acc: {acc:.4f} | Prec: {prec:.4f} | Rec: {rec:.4f} | Macro-F1: {f1:.4f}")
+    print("\nClassification Report (Once-Evaluated Holdout Test Set):")
     print(classification_report(y_test, best_preds, labels=CLASS_ORDER, zero_division=0))
     print("Confusion Matrix (rows=actual, cols=predicted):", CLASS_ORDER)
     print(cm)
 
+    # Save per-class holdout metrics CSV & candidate CSV
+    p_cls, r_cls, f_cls, s_cls = precision_recall_fscore_support(
+        y_test, best_preds, labels=CLASS_ORDER, zero_division=0
+    )
+    per_class_rows = [
+        {
+            "class": cls_name,
+            "precision": round(float(p_cls[idx]), 4),
+            "recall": round(float(r_cls[idx]), 4),
+            "f1_score": round(float(f_cls[idx]), 4),
+            "support": int(s_cls[idx]),
+        }
+        for idx, cls_name in enumerate(CLASS_ORDER)
+    ]
+    pd.DataFrame(per_class_rows).to_csv(ARTIFACTS_DIR / "classifier_per_class.csv", index=False)
+    pd.DataFrame([{"model": k, **v} for k, v in candidate_results.items()]).to_csv(
+        ARTIFACTS_DIR / "classifier_metrics.csv", index=False
+    )
+
     # Retrain winning pipeline on full normalized dataset for maximum production coverage,
-    # while reporting holdout test metrics honestly above.
+    # while reporting holdout test metrics strictly from the single post-CV evaluation above.
     best_pipe.fit(X, y)
 
     # Canonical dictionary for rapidfuzz OCR typo matching + notes lookup
@@ -229,11 +258,14 @@ def train_ingredient_classifier():
 
     return {
         "selected_model": best_name,
+        "selected_via": "train_only_5fold_cv_f1_macro",
+        "probability_calibrated": bool(best_name == "LinearSVM_Calibrated"),
         "dataset_rows": int(len(df)),
         "train_rows": int(len(X_train)),
         "test_rows": int(len(X_test)),
         "candidates": candidate_results,
-        "holdout_metrics": candidate_results[best_name],
+        "holdout_metrics": holdout_metrics,
+        "per_class_metrics": per_class_rows,
         "confusion_matrix_labels": CLASS_ORDER,
         "confusion_matrix": cm.tolist(),
     }
@@ -353,6 +385,12 @@ def train_score_regressor():
         test_rmse = float(root_mean_squared_error(y_test, test_preds))
         test_r2 = float(r2_score(y_test, test_preds))
 
+        # Measure uncompressed artifact size identically across all candidate models
+        tmp_model_path = ARTIFACTS_DIR / f"_tmp_{name}.joblib"
+        joblib.dump(reg, tmp_model_path, compress=0)
+        artifact_bytes = int(tmp_model_path.stat().st_size)
+        tmp_model_path.unlink(missing_ok=True)
+
         comparison[name] = {
             "cv_mae": round(cv_mae, 4),
             "cv_rmse": round(cv_rmse, 4),
@@ -360,11 +398,14 @@ def train_score_regressor():
             "test_mae": round(test_mae, 4),
             "test_rmse": round(test_rmse, 4),
             "test_r2": round(test_r2, 4),
+            "artifact_bytes": artifact_bytes,
+            "artifact_mb": round(artifact_bytes / (1024 * 1024), 2),
         }
 
         print(
             f"[{name}] CV -> MAE: {cv_mae:.3f}, RMSE: {cv_rmse:.3f}, R2: {cv_r2:.4f} | "
-            f"Test -> MAE: {test_mae:.3f}, RMSE: {test_rmse:.3f}, R2: {test_r2:.4f}"
+            f"Test -> MAE: {test_mae:.3f}, RMSE: {test_rmse:.3f}, R2: {test_r2:.4f} | "
+            f"Size: {artifact_bytes / (1024 * 1024):.2f} MB"
         )
 
         if cv_rmse < best_cv_rmse:
@@ -373,10 +414,22 @@ def train_score_regressor():
             best_model = reg
             best_test_preds = test_preds
 
-    print(f"\nBest Score Regressor by 5-Fold CV RMSE: {best_name} (CV RMSE={best_cv_rmse:.3f})")
+    print(f"\nBest Score Regressor by 5-Fold CV RMSE (Deployed): {best_name} (CV RMSE={best_cv_rmse:.3f})")
 
-    # Fit linear surrogate too for fast directional sensitivity / fallback explanation,
-    # while computing exact occlusion / SHAP-style contributions using the winning model.
+    # Export purity_main.csv strictly for the 4 original models with Deployed/Ours ONLY on best_name (ExtraTreesRegressor)
+    purity_main_rows = [
+        {
+            "model": m_name,
+            "group": "original_train_py",
+            "is_deployed": m_name == best_name,
+            "role": "ours_deployed" if m_name == best_name else "baseline_comparison",
+            **vals,
+        }
+        for m_name, vals in comparison.items()
+    ]
+    pd.DataFrame(purity_main_rows).to_csv(ARTIFACTS_DIR / "purity_main.csv", index=False)
+
+    # Fit full model for deployment and save with compress=0 matching comparison sizing
     best_model.fit(X, y)
     feature_means = {col: float(X[col].mean()) for col in SCORE_FEATURES}
 
@@ -387,6 +440,7 @@ def train_score_regressor():
         norm = coefs / (coefs.sum() + 1e-9)
         importances = {col: round(float(val), 4) for col, val in zip(SCORE_FEATURES, norm)}
 
+    scorer_path = MODELS_DIR / "purity_scorer.joblib"
     joblib.dump(
         {
             "model": best_model,
@@ -396,9 +450,11 @@ def train_score_regressor():
             "baseline_prediction": float(best_model.predict(pd.DataFrame([feature_means]))[0]),
             "feature_importances": importances,
         },
-        MODELS_DIR / "purity_scorer.joblib",
+        scorer_path,
+        compress=0,
     )
-    print(f"Saved model -> {MODELS_DIR / 'purity_scorer.joblib'}")
+    deployed_bytes = int(scorer_path.stat().st_size)
+    print(f"Saved model -> {scorer_path} ({deployed_bytes} bytes / {deployed_bytes / (1024 * 1024):.2f} MB)")
 
     # Save holdout actual vs predicted pairs for chart plotting
     eval_df = pd.DataFrame({

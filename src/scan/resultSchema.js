@@ -124,6 +124,9 @@ export function normalizeNutritionSnapshot(src = {}) {
   if (sugar !== 'Unknown') foundFields.push(`Sugar (${sugar})`);
   if (fat !== 'Unknown') foundFields.push(`Fat (${fat})`);
   if (caffeine !== 'Unknown') foundFields.push(`Caffeine (${caffeine})`);
+  if (Array.isArray(src?.nutritionRows) && src.nutritionRows.length > 0 && foundFields.length === 0) {
+    foundFields.push(`Supplement Facts (${src.nutritionRows.length} rows)`);
+  }
 
   return {
     numeric: {

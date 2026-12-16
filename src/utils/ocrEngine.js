@@ -766,12 +766,20 @@ export function matchIngredientToDictionary(rawToken) {
     }
   }
 
-  // Also check word-subsequence exact containment for long compound OCR tokens
+  // Also check word-subsequence exact containment for long compound OCR tokens (names & aliases)
   if (bestSim < SIMILARITY_ACCEPT_THRESHOLD) {
     for (const entry of INGREDIENT_DICTIONARY) {
-      if (key.includes(entry.normalizedName) && entry.normalizedName.length >= 5) {
+      if (entry.normalizedName.length >= 5 && key.includes(entry.normalizedName)) {
         bestEntry = entry;
         bestSim = Math.max(bestSim, 0.86);
+        break;
+      }
+      const aliasHit = entry.aliases.find(
+        (a) => a.length >= 6 && key.includes(a.replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim())
+      );
+      if (aliasHit) {
+        bestEntry = entry;
+        bestSim = Math.max(bestSim, 0.85);
         break;
       }
     }
@@ -867,8 +875,9 @@ export function extractMacrosFromOCR(rawText) {
   };
 
   const servingSizeG = findVal([
-    /serv[i1l]ng\s*s[i1l]ze[^0-9\n]{0,20}(\d{1,3}(?:[.,]\d+)?)\s*g\b/i,
-    /1\s*(?:scoop|bar|packet|sachet)\s*\(?(\d{1,3}(?:[.,]\d+)?)\s*g\)?/i,
+    /serv[i1l]ng\s*s[i1l]ze[^0-9\n]{0,20}(\d{1,3}(?:[.,]\d+)?)\s*(?:g|ml)\b/i,
+    /1\s*(?:scoop|bar|packet|sachet|bottle|can|softgel|tablet|capsule)\s*\(?(\d{1,3}(?:[.,]\d+)?)\s*(?:g|ml)\)?/i,
+    /serv[i1l]ng\s*s[i1l]ze[^0-9\n]{0,20}(\d{1,2})\s*(?:softgels?|tablets?|capsules?|gummies?)\b/i,
   ]);
 
   const proteinG = findVal([

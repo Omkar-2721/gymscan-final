@@ -51,6 +51,7 @@ import CaptureTabs from './scanner/CaptureTabs';
 import PhotoSlots, { PHOTO_SLOT_DEFS } from './scanner/PhotoSlots';
 import CameraView from './scanner/CameraView';
 import ScanProgressOverlay from './scanner/ScanProgressOverlay';
+import { useImageDropzone, extractDroppedImageFiles } from '../utils/dragDrop';
 
 const ImageCropper = lazy(() => import('../components/ImageCropper'));
 const DemoProductLibrary = lazy(() => import('../components/DemoProductLibrary'));
@@ -574,6 +575,50 @@ export default function ScannerPage() {
     });
   };
 
+  const handleBarcodeImageFile = async (file) => {
+    if (!file) return;
+    try {
+      const dataUrl = await readFileAsDataUrl(file);
+      const decoded = await detectBarcodeFromCanvasOrImage(dataUrl);
+      if (decoded) {
+        setBarcodeInput(decoded);
+        addToast(`Barcode #${decoded} decoded cleanly.`, 'success');
+        launchExtraction({ barcode: decoded });
+      } else {
+        addToast('No crisp barcode found — scanning visible label instead.', 'info');
+        launchExtraction({ files: [dataUrl] });
+      }
+    } catch {
+      setScanError('Could not read dropped barcode image.');
+    }
+  };
+
+  const barcodeDropzone = useImageDropzone({
+    disabled: isScanning,
+    onFiles: (files) => handleBarcodeImageFile(files[0]),
+  });
+
+  const workspaceDropzone = useImageDropzone({
+    disabled: isScanning || activeTab !== 'upload',
+    onFiles: (files) => handleBulkFilesDropped(files, false),
+  });
+
+  useEffect(() => {
+    const onPaste = (e) => {
+      if (activeTab !== 'upload' || isScanning) return;
+      const tag = document.activeElement?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea') return;
+      const files = extractDroppedImageFiles(e.clipboardData);
+      if (files.length > 0) {
+        e.preventDefault();
+        handleBulkFilesDropped(files, false);
+        addToast('Pasted image from clipboard — scanning...', 'info');
+      }
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  });
+
   const startCamera = async (requestedFacing = facingMode) => {
     stopCamera();
     setCameraError('');
@@ -855,7 +900,7 @@ export default function ScannerPage() {
               </h2>
               <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-300">
                 {unreadableAlert.isNonGym
-                  ? 'GymScan validates protein powders, shakes, mass gainers, creatine, pre-workouts, BCAAs, fat burners, protein bars, electrolytes, and vitamins.'
+                  ? 'GymScan validates protein powders, all types of oats (rolled, steel-cut, instant, high-protein), liquid shakes & fitness drinks, tablets/capsules/softgels (fish oil, multivitamins, ZMA, shilajit), BCAAs, creatine, pre-workouts, and electrolytes.'
                   : 'Hold the label flat in even room lighting and make sure the product title or ingredients box fills the frame.'}
               </p>
             </div>
@@ -892,7 +937,14 @@ export default function ScannerPage() {
 
       {/* Input Tabs Card */}
       {!cropTarget && !isScanning && !unreadableAlert && (
-        <GlassCard className="p-5 sm:p-6 space-y-6">
+        <GlassCard
+          {...(activeTab === 'upload' ? workspaceDropzone.dropProps : {})}
+          className={`p-5 sm:p-6 space-y-6 transition ${
+            activeTab === 'upload' && workspaceDropzone.isDragOver
+              ? 'ring-2 ring-limebolt-400 border-limebolt-400'
+              : ''
+          }`}
+        >
           <CaptureTabs
             activeTab={activeTab}
             onSelectTab={(tab) => {
@@ -965,45 +1017,44 @@ export default function ScannerPage() {
 
           {activeTab === 'barcode' && (
             <div className="space-y-5 max-w-2xl">
-              <div className="flex flex-wrap gap-2.5">
-                <Button
-                  type="button"
-                  onClick={() => handleTabSwitch('camera')}
-                  disabled={isScanning}
-                >
-                  <Camera className="w-4 h-4" />
-                  <span>Scan Barcode with Camera</span>
-                </Button>
+              <div
+                {...barcodeDropzone.dropProps}
+                className={`border-2 border-dashed rounded-2xl p-6 text-center space-y-3 transition ${
+                  barcodeDropzone.isDragOver
+                    ? 'border-limebolt-400 bg-limebolt-400/15'
+                    : 'border-zinc-300 dark:border-white/15 bg-black/[0.02] dark:bg-white/[0.02]'
+                }`}
+              >
+                <p className="text-sm font-display font-semibold text-zinc-900 dark:text-white">
+                  {barcodeDropzone.isDragOver
+                    ? 'Drop barcode image here to decode'
+                    : 'Drag & drop a barcode photo here, or use the buttons below'}
+                </p>
+                <div className="flex flex-wrap justify-center gap-2.5">
+                  <Button
+                    type="button"
+                    onClick={() => handleTabSwitch('camera')}
+                    disabled={isScanning}
+                  >
+                    <Camera className="w-4 h-4" />
+                    <span>Scan Barcode with Camera</span>
+                  </Button>
 
-                <label className="inline-flex items-center gap-2 px-4 py-2 rounded-xl gs-glass border border-zinc-300 dark:border-white/15 hover:border-limebolt-400/50 text-xs sm:text-sm font-semibold text-zinc-900 dark:text-white cursor-pointer transition">
-                  <Upload className="w-4 h-4 text-limebolt-500" />
-                  <span>Upload Barcode Photo</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={async (e) => {
-                      const file = e.target.files?.[0];
-                      e.target.value = '';
-                      if (!file) return;
-                      const dataUrl = await new Promise((resolve, reject) => {
-                        const r = new FileReader();
-                        r.onload = () => resolve(r.result);
-                        r.onerror = () => reject(new Error('Could not read barcode image'));
-                        r.readAsDataURL(file);
-                      });
-                      const decoded = await detectBarcodeFromCanvasOrImage(dataUrl);
-                      if (decoded) {
-                        setBarcodeInput(decoded);
-                        addToast(`Barcode #${decoded} decoded cleanly.`, 'success');
-                        launchExtraction({ barcode: decoded });
-                      } else {
-                        addToast('No crisp barcode found — scanning visible label instead.', 'info');
-                        launchExtraction({ files: [dataUrl] });
-                      }
-                    }}
-                  />
-                </label>
+                  <label className="inline-flex items-center gap-2 px-4 py-2 rounded-xl gs-glass border border-zinc-300 dark:border-white/15 hover:border-limebolt-400/50 text-xs sm:text-sm font-semibold text-zinc-900 dark:text-white cursor-pointer transition">
+                    <Upload className="w-4 h-4 text-limebolt-500" />
+                    <span>Upload Barcode Photo</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        await handleBarcodeImageFile(file);
+                      }}
+                    />
+                  </label>
+                </div>
               </div>
 
               <form

@@ -188,7 +188,7 @@ const GEMINI_RESPONSE_JSON_SCHEMA = {
     },
     isGymSupplement: {
       type: Type.BOOLEAN,
-      description: 'True if the product is a gym, fitness, or sports nutrition supplement (protein powder, whey, protein shake/smoothie/RTD, mass gainer, pre-workout, creatine, BCAA/EAA, fat burner, protein bar, energy/fitness drink, electrolyte, vitamin/mineral). False for non-gym consumer items like potato chips, alcohol, beer, whiskey, snacks, soap, or unrelated foods.',
+      description: 'True if the product is any gym, fitness, or sports nutrition product or clean bodybuilding staple: protein powders, whey/casein/plant protein, protein shakes/smoothies/RTD liquid drinks, liquid L-carnitine/amino drinks, all types of oats (rolled oats, steel-cut oats, instant oats, high-protein oats, masala oats, overnight oats), mass gainers, pre-workouts, creatine, BCAA/EAA, fat burners, protein bars, fitness energy drinks, electrolytes, AND fitness tablets/capsules/softgels (fish oil, omega-3, multivitamins, vitamin D3/K2, ZMA, ashwagandha, shilajit, tribulus, glucosamine, collagen, biotin). False ONLY for non-gym consumer junk like potato chips, alcohol, beer, whiskey, soda cola, cosmetics, or cleaning soap.',
     },
     nonGymReason: {
       type: Type.STRING,
@@ -215,7 +215,7 @@ const GEMINI_RESPONSE_JSON_SCHEMA = {
     category: {
       type: Type.STRING,
       nullable: true,
-      description: 'e.g. Whey Isolate, Whey Blend, Mass Gainer, Creatine, Pre-Workout, BCAA, Protein Bar, Fat Burner, Energy Drink, or null',
+      description: 'e.g. Whey Isolate, Whey Blend, Mass Gainer, Creatine, Pre-Workout, BCAA / Intra-Workout, Protein Bar, Oats & Fitness Grains, Liquid / RTD Drinks, Protein Shake / RTD, Fish Oil / Omega-3, Vitamins, Tablets & Softgels, Fat Burner, Energy Drink, Electrolytes, or null',
     },
     frontClaims: { type: Type.ARRAY, items: { type: Type.STRING } },
     ingredients: { type: Type.ARRAY, items: { type: Type.STRING } },
@@ -290,12 +290,12 @@ const GEMINI_RESPONSE_JSON_SCHEMA = {
   required: ['isProductLabel', 'photoType', 'missingParts', 'ingredients'],
 };
 
-const EXTRACTION_SYSTEM_PROMPT = `You are a strict visual OCR reader for gym, sports nutrition, and fitness products (protein powders, whey/casein/plant proteins, protein shakes & RTD smoothies, mass gainers, pre-workouts, creatine, BCAAs/EAAs, fat burners, protein bars, energy & fitness drinks, vitamins, minerals, electrolytes).
+const EXTRACTION_SYSTEM_PROMPT = `You are a strict visual OCR reader for gym, sports nutrition, and fitness products (protein powders, whey/casein/plant proteins, all types of oats [rolled oats, steel-cut oats, instant oats, high-protein oats, masala oats, overnight oats], liquid fitness drinks [protein shakes, RTD smoothies, L-carnitine liquid, BCAA/EAA liquid, electrolytes, energy drinks], gym tablets/capsules/softgels [fish oil / omega-3, multivitamins, vitamin D3/K2, ZMA, ashwagandha, shilajit, tribulus, glucosamine, fat burner pills, biotin, melatonin], mass gainers, pre-workouts, creatine, BCAAs/EAAs, protein bars).
 You receive 1 to 4 photos of the same product. Follow every rule strictly:
 
 0. GYM / SPORTS NUTRITION SCOPE CHECK:
-   - Set isGymSupplement=true for any sports nutrition or fitness product across all categories above (including protein RTD shakes/smoothies like Amul High Protein Shake, electrolytes, vitamins/minerals, fitness energy drinks, protein bars, whey/mass/creatine/pre-workouts).
-   - Set isGymSupplement=false (and explain in nonGymReason) if the photo clearly depicts a NON-gym consumer product such as potato chips/crisps (e.g. Lay's, Doritos), alcoholic beverages (e.g. whiskey, Blender's Pride, beer, wine, vodka), regular sugary soft drinks, household cleaners, cosmetics, or unrelated food groceries.
+   - Set isGymSupplement=true for ANY sports nutrition, gym supplement, tablet/softgel/capsule, liquid fitness drink, or fitness grain staple (including rolled/steel-cut/instant/protein/masala oats like Quaker/Pintola/MuscleBlaze/Saffola Oats, protein RTD shakes/smoothies like Amul High Protein Shake or Core Power, L-carnitine liquid, fish oil/omega-3 softgels, multivitamin/ZMA/shilajit tablets, electrolytes, fitness energy drinks, protein bars, whey/mass/creatine/BCAA/pre-workouts).
+   - Set isGymSupplement=false (and explain in nonGymReason) ONLY if the photo clearly depicts an unrelated NON-gym consumer product such as potato chips/crisps (e.g. Lay's, Doritos), alcoholic beverages (e.g. whiskey, Blender's Pride, beer, wine, vodka), regular sugary cola soft drinks (Coca-Cola, Pepsi, Sprite), household cleaners, or toothpaste/shampoo.
 
 1. Classify EACH uploaded image in order into photoType[]:
    - "front": Front packaging showing brand, product title, flavor, size, or marketing claims.

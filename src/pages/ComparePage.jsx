@@ -30,6 +30,7 @@ import {
   ScoreGauge,
   StatusPill,
 } from '../components/ui/Primitives';
+import { extractDroppedImageFiles } from '../utils/dragDrop';
 
 const COMPARE_PROFILE_FILTERS = [
   { id: 'high_protein', label: 'High Protein (≥20g)' },
@@ -174,6 +175,7 @@ export default function ComparePage() {
   const [scanningText, setScanningText] = useState('');
   const [compareError, setCompareError] = useState('');
   const [cameraSlotIdx, setCameraSlotIdx] = useState(null);
+  const [dragOverSlotIdx, setDragOverSlotIdx] = useState(null);
 
   const uploadRefs = useRef({});
   const videoRef = useRef(null);
@@ -476,8 +478,40 @@ export default function ComparePage() {
           return (
             <GlassCard
               key={idx}
-              className={`p-5 sm:p-6 space-y-5 flex flex-col justify-between relative ${
-                isWinner ? 'border-2 border-limebolt-400' : ''
+              onDragEnter={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+                setDragOverSlotIdx(idx);
+              }}
+              onDragOver={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+                if (dragOverSlotIdx !== idx) setDragOverSlotIdx(idx);
+              }}
+              onDragLeave={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (!e.currentTarget.contains(e.relatedTarget)) {
+                  setDragOverSlotIdx((prev) => (prev === idx ? null : prev));
+                }
+              }}
+              onDrop={async (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setDragOverSlotIdx(null);
+                const files = extractDroppedImageFiles(e.dataTransfer);
+                if (!files.length) return;
+                const urls = await readFilesAsDataUrls(files);
+                await handlePhotoAnalyzeForSlot(idx, urls);
+              }}
+              className={`p-5 sm:p-6 space-y-5 flex flex-col justify-between relative transition ${
+                dragOverSlotIdx === idx
+                  ? 'border-2 border-dashed border-limebolt-400 bg-limebolt-400/10'
+                  : isWinner
+                  ? 'border-2 border-limebolt-400'
+                  : ''
               }`}
             >
               {slotUploadInput}
@@ -491,14 +525,16 @@ export default function ComparePage() {
                   <p className="text-xs text-zinc-500">{scanningText || 'Running OCR & ML scoring...'}</p>
                 </div>
               ) : !item ? (
-                <div className="py-10 text-center space-y-4">
+                <div className="py-10 px-4 rounded-2xl border-2 border-dashed border-zinc-300/70 dark:border-white/15 text-center space-y-4">
                   <GitCompare className="w-8 h-8 mx-auto text-zinc-400" />
                   <div className="space-y-1">
                     <p className="text-sm font-semibold text-zinc-900 dark:text-white">
-                      Product {idx + 1}
+                      {dragOverSlotIdx === idx
+                        ? `Drop photo to scan into Slot ${idx + 1}`
+                        : `Product ${idx + 1} — Drag & drop photo here`}
                     </p>
                     <p className="text-xs text-zinc-500 max-w-xs mx-auto">
-                      Upload any unlisted supplement label photo, snap via camera, or pick a saved item.
+                      Drag &amp; drop or upload any unlisted supplement label photo, snap via camera, or pick a saved item.
                     </p>
                   </div>
                   <div className="flex flex-wrap justify-center gap-2">

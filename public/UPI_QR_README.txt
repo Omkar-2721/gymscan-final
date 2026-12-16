@@ -1,8 +1,11 @@
-To display your personal UPI QR code on the GymScan checkout page (/checkout/pro_monthly and /checkout/premium_yearly):
+To display your personal UPI QR codes on the GymScan checkout page (/pricing inline checkout, /checkout/pro_monthly, and /checkout/premium_yearly):
 
-1. Save your UPI QR code image inside this public/ folder as:
+1. For ₹99/month (Pro Athlete):
+   Save your ₹99 UPI QR image as:
    public/upi-qr.png
 
-2. Keep the filename exactly "upi-qr.png" (lowercase).
+2. For ₹199/year (Premium Elite):
+   Save your ₹199 UPI QR image as:
+   public/upi-qr-199.png
 
-The checkout page automatically displays /upi-qr.png inside the white QR scanner frame for ₹99/month (Pro Athlete) and ₹299/year (Premium Elite).
+Keep both filenames exact and lowercase. Each plan automatically loads its matching QR image.

@@ -19,6 +19,7 @@
     "test:scoring": "node scripts/test-scoring.mjs",
     "test:scan": "node scripts/test-scan.mjs",
     "test:demo": "node scripts/test-demo.mjs",
+    "test:categories": "node scripts/test-new-categories.mjs",
     "test:e2e": "node tests/scan-e2e/run-e2e.mjs",
     "test:auth": "node scripts/test-auth.mjs",
     "test:pdf": "node scripts/test-pdf.mjs"

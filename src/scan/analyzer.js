@@ -52,7 +52,7 @@ function parseServingGrams(servingSizeStr, extracted) {
   if (extracted?.nutritionPerServing?.servingSizeG != null) {
     return Number(extracted.nutritionPerServing.servingSizeG);
   }
-  const m = String(servingSizeStr || '').match(/(\d+(?:\.\d+)?)\s*g/i);
+  const m = String(servingSizeStr || '').match(/(\d+(?:\.\d+)?)\s*(?:g|ml)\b/i);
   return m ? parseFloat(m[1]) : null;
 }
 
@@ -762,7 +762,7 @@ export function evaluateDeterministicBaseline({
     unrecognizedRatio === 0 &&
     !allNutritionUnknown &&
     items.some((it) =>
-      /creatine|glutamine|citrulline|beta.?alanine|carnitine|taurine|arginine|whey\s+protein\s+isolate|whey\s+protein\s+concentrate|pea\s+protein|casein|collagen|electrolyte/i.test(
+      /creatine|glutamine|citrulline|beta.?alanine|carnitine|taurine|arginine|whey\s+protein\s+isolate|whey\s+protein\s+concentrate|pea\s+protein|casein|collagen|electrolyte|oat|oatmeal|beta[\s-]*glucan|fish\s*oil|omega|eicosapentaenoic|docosahexaenoic|vitamin|zinc|magnesium|shilajit|ashwagandha|tribulus|glucosamine|biotin|melatonin|bcaa|branched\s*chain|essential\s*amino|leucine|isoleucine|valine|\bcla\b|\bhmb\b/i.test(
         it.canonicalName || it.displayName || ''
       )
     );
@@ -1076,7 +1076,7 @@ export async function analyzeNormalizedProduct({
             serving_size_g: c.servingG ?? 32,
             category: extracted?.category || '',
           }),
-          signal: AbortSignal.timeout(2500),
+          signal: AbortSignal.timeout(8000),
         }),
         fetch(`${mlBase}/score`, {
           method: 'POST',
@@ -1101,7 +1101,7 @@ export async function analyzeNormalizedProduct({
             recognized_count: c.recognizedCount,
             is_non_label: false,
           }),
-          signal: AbortSignal.timeout(2500),
+          signal: AbortSignal.timeout(8000),
         }),
       ]);
       if (spRes.ok && scRes.ok) {

@@ -39,6 +39,8 @@ export const PLANS = {
     unlimitedScans: true,
     detailedRiskReport: true,
     popular: true,
+    qrImage: '/upi-qr.png',
+    qrFilename: 'public/upi-qr.png',
     description: 'Full clinical ingredient forensics for serious athletes.',
     features: [
       'Unlimited daily AI OCR label scans',
@@ -51,9 +53,9 @@ export const PLANS = {
   premium_yearly: {
     id: 'premium_yearly',
     name: 'Premium Elite',
-    badge: 'YEARLY • SAVE 75%',
-    priceDisplay: '₹299',
-    amountPaise: 29900,
+    badge: 'YEARLY • SAVE 83%',
+    priceDisplay: '₹199',
+    amountPaise: 19900,
     currency: 'INR',
     periodLabel: '/ year',
     billingCycle: 'yearly',
@@ -61,6 +63,8 @@ export const PLANS = {
     dailyLimit: Infinity,
     unlimitedScans: true,
     detailedRiskReport: true,
+    qrImage: '/upi-qr-199.png',
+    qrFilename: 'public/upi-qr-199.png',
     description: 'Complete year-round lab protection for lifters & coaches.',
     features: [
       'Everything in Pro Athlete (Unlimited Scans)',

@@ -1,0 +1,25 @@
+token,group,expected_flag,detected_flag,wada_status,correct
+"DMAA (1,3-Dimethylamylamine)","WADA S6 Stimulant",1,1,"WADA_PROHIBITED",true
+"0starine","WADA S1 SARM (OCR typo)",1,1,"WADA_PROHIBITED",true
+"MK-2866","WADA S1 SARM alias",1,1,"WADA_PROHIBITED",true
+"Ligandrol (LGD-4033)","WADA S1 SARM",1,1,"WADA_PROHIBITED",true
+"GW-501516 (Cardarine)","WADA S4 Metabolic Modulator",1,1,"WADA_PROHIBITED",true
+"BPC-157","WADA S0 Peptide",1,1,"WADA_PROHIBITED",true
+"Meldonium","WADA S4 Metabolic Modulator",1,1,"WADA_PROHIBITED",true
+"Ephedrine","WADA S6 Stimulant",1,1,"WADA_PROHIBITED",true
+"Octodrine (DMHA)","WADA S6 Stimulant",1,1,"WADA_PROHIBITED",true
+"Higenamine","WADA S3 Beta-2 Agonist",1,1,"WADA_PROHIBITED",true
+"Citrus Aurantium (Synephrine)","WADA Monitoring / Risk",1,1,"POTENTIALLY_PROHIBITED_RISK",true
+"Yohimbine Bark Extract","Grey-market Contamination Risk",1,1,"POTENTIALLY_PROHIBITED_RISK",true
+"Whey Protein Isolate","Permitted Protein",0,0,"NO_WADA_PROHIBITED_DETECTED",true
+"Creatine Monohydrate","Permitted Ergogenic",0,0,"NO_WADA_PROHIBITED_DETECTED",true
+"Beta-Alanine","Permitted Ergogenic",0,0,"NO_WADA_PROHIBITED_DETECTED",true
+"L-Citrulline Malate","Permitted Ergogenic",0,0,"NO_WADA_PROHIBITED_DETECTED",true
+"100% Wholegrain Rolled Oats","Permitted Grain",0,0,"NO_WADA_PROHIBITED_DETECTED",true
+"Omega-3 Fish Oil (EPA/DHA)","Permitted Lipid",0,0,"NO_WADA_PROHIBITED_DETECTED",true
+"Vitamin D3 (Cholecalciferol)","Permitted Vitamin",0,0,"NO_WADA_PROHIBITED_DETECTED",true
+"Caffeine Anhydrous","WADA Permitted Monitoring",0,0,"NO_WADA_PROHIBITED_DETECTED",true
+"L-Theanine","Permitted Amino",0,0,"NO_WADA_PROHIBITED_DETECTED",true
+"Cannabidiol (CBD Isolate)","WADA 2026 S8 CBD Exception",0,0,"NO_WADA_PROHIBITED_DETECTED",true
+"Magnesium Bisglycinate","Permitted Mineral",0,0,"NO_WADA_PROHIBITED_DETECTED",true
+"Stevia Leaf Extract","Permitted Sweetener",0,0,"NO_WADA_PROHIBITED_DETECTED",true

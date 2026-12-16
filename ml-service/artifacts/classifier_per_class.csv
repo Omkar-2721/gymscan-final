@@ -1,0 +1,5 @@
+class,precision,recall,f1_score,support
+beneficial,0.7222,0.7429,0.7324,35
+neutral,0.7143,0.8,0.7547,25
+harmful,0.8077,0.8077,0.8077,26
+banned_wada,0.9167,0.7857,0.8462,28

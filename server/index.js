@@ -36,7 +36,7 @@ const PLAN_CATALOG = {
   premium_yearly: {
     id: 'premium_yearly',
     name: 'Premium Elite (Yearly)',
-    amount: 29900,
+    amount: 19900,
     currency: 'INR',
     billingCycle: 'yearly',
   },
@@ -308,7 +308,7 @@ export function createApp({ authMiddleware = defaultRequireAuth, scanRouter = nu
     }
   });
 
-  // Protected UPI QR Confirmation Endpoint (server-authoritative ₹99 / ₹299 plan activation via UTR)
+  // Protected UPI QR Confirmation Endpoint (server-authoritative ₹99 / ₹199 plan activation via UTR)
   app.post('/api/payment/upi-confirm', authMiddleware, paymentRateLimiter, async (req, res, next) => {
     try {
       const { planId, utr, payerName } = req.body || {};

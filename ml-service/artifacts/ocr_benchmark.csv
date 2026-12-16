@@ -1,0 +1,7 @@
+sample,legacy_recall,upgraded_recall,upgraded_precision,upgraded_f1,winning_variant,confidence_pct
+01_whey_isolate,60.0,100.0,100.0,100.0,"CLAHE Contrast + Sharpened (PSM 6)",94
+02_spiked_whey,83.3,100.0,100.0,100.0,"CLAHE Contrast + Sharpened (PSM 6)",75
+03_preworkout_wada,66.7,83.3,71.4,76.9,"CLAHE Contrast + Sharpened (PSM 6)",94
+04_protein_bar,33.3,100.0,100.0,100.0,"CLAHE Contrast + Sharpened (PSM 4)",80
+05_creatine_noisy,83.3,66.7,80.0,72.7,"Deskewed Grayscale (PSM 4)",86
+OVERALL,65.5,89.7,89.7,89.7,"Macro Extraction: 14/16 (87.5%)",86

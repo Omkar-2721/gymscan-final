@@ -572,6 +572,60 @@ def build_ingredients_dataset() -> Path:
         ("aspartame", "harmful", "Artificial dipeptide sweetener (E951)"),
         ("high fructose corn syrup", "harmful", "Refined high-fructose liquid sugar"),
         ("partially hydrogenated vegetable oil", "harmful", "Artificial trans-fat industrial lipid"),
+        # --- OATS, COMPLEX GRAINS & FUNCTIONAL SEED/PROTEIN TOPPINGS ---
+        ("rolled oats", "beneficial", "100% wholegrain complex carbohydrate & soluble beta-glucan fiber source"),
+        ("jumbo rolled oats", "beneficial", "Minimally processed wholegrain thick-cut oats rich in beta-glucan"),
+        ("steel cut oats", "beneficial", "Low-GI unrolled whole oat groats supporting sustained energy"),
+        ("instant oats", "beneficial", "Quick-cooking pre-steamed wholegrain oat carbohydrate source"),
+        ("high protein oats", "beneficial", "Protein-fortified wholegrain oats pairing soluble fiber with whey/plant protein"),
+        ("oat bran", "beneficial", "Fiber-dense outer oat layer rich in cholesterol-lowering beta-glucan"),
+        ("oat beta glucan", "beneficial", "Clinical prebiotic soluble oat fiber supporting cardiovascular & glycemic health"),
+        ("overnight oats blend", "beneficial", "Cold-soak wholegrain oat & seed nutrition matrix"),
+        ("masala oats seasoning", "neutral", "Savory Indian spice and dried vegetable oat seasoning"),
+        ("pumpkin seeds", "beneficial", "Whole seed rich in magnesium, zinc, and healthy fats"),
+        ("sunflower seeds", "beneficial", "Whole seed rich in Vitamin E and monounsaturated lipids"),
+        ("freeze dried berries", "beneficial", "Antioxidant-rich natural fruit pieces with zero added syrups"),
+        ("jaggery powder", "neutral", "Unrefined cane sweetener supplying trace minerals (caloric sugar)"),
+        ("dates paste", "beneficial", "Whole-fruit potassium & natural fiber binding sweetener"),
+        ("dehydrated vegetables", "neutral", "Dried vegetable inclusions for savory high-protein oats"),
+        # --- FISH OIL, TABLETS, CAPSULES, SOFTGELS & JOINT/ADAPTOGEN SUPPLEMENTS ---
+        ("eicosapentaenoic acid", "beneficial", "Anti-inflammatory marine EPA omega-3 fatty acid"),
+        ("docosahexaenoic acid", "beneficial", "Neuroprotective & cardiovascular marine DHA omega-3 fatty acid"),
+        ("molecularly distilled fish oil", "beneficial", "Heavy-metal-purified marine omega-3 concentrate"),
+        ("triglyceride fish oil", "beneficial", "High-bioavailability re-esterified triglyceride omega-3 oil"),
+        ("krill oil", "beneficial", "Phospholipid-bound marine omega-3 with natural astaxanthin"),
+        ("flaxseed oil", "beneficial", "Vegan ALA omega-3 lipid softgel source"),
+        ("shilajit extract", "beneficial", "Standardized Himalayan fulvic-acid resin supporting mitochondrial vitality"),
+        ("fulvic acid", "beneficial", "Bioactive humic mineral transport compound in standardized shilajit"),
+        ("tribulus terrestris extract", "neutral", "Traditional botanical extract for vitality support (verify third-party purity)"),
+        ("fenugreek seed extract", "beneficial", "Standardized saponin extract supporting glucose disposal and recovery"),
+        ("safed musli extract", "neutral", "Ayurvedic botanical root adaptogen"),
+        ("calcium citrate malate", "beneficial", "Highly bioavailable bone mineral salt"),
+        ("iron bisglycinate", "beneficial", "Chelated non-constipating hemoglobin iron"),
+        ("zinc magnesium aspartate", "beneficial", "ZMA recovery & sleep mineral complex"),
+        ("boron citrate", "neutral", "Trace bone & hormone cofactor mineral"),
+        ("astaxanthin", "beneficial", "Potent carotenoid antioxidant protecting lipid membranes"),
+        ("melatonin", "beneficial", "Circadian sleep-onset recovery hormone (take pre-sleep only)"),
+        ("conjugated linoleic acid", "neutral", "Softgel fatty acid isomer supporting lipid metabolism"),
+        ("green tea catechin egcg", "beneficial", "Standardized antioxidant polyphenol extract"),
+        ("choline bitartrate", "beneficial", "Essential acetylcholine neurotransmitter precursor"),
+        ("myo-inositol", "beneficial", "Insulin-signaling & cellular recovery B-vitaminoid"),
+        ("enteric coating", "neutral", "pH-resistant softgel layer preventing fishy reflux"),
+        ("croscarmellose sodium", "neutral", "Standard pharmaceutical tablet disintegrant allowing rapid dissolution"),
+        ("stearic acid", "neutral", "Common vegetable-derived tablet compression lubricant"),
+        ("polyvinyl alcohol", "neutral", "Moisture-barrier tablet film coating polymer"),
+        ("ethylcellulose", "neutral", "Extended-release tablet coating excipient"),
+        # --- LIQUID GYM DRINKS, RTD SHAKES & HYDRATION SOLUTIONS ---
+        ("ultra filtered skim milk", "beneficial", "High-protein reduced-lactose liquid dairy base for RTD shakes"),
+        ("coconut water concentrate", "beneficial", "Natural potassium-rich liquid electrolyte hydration base"),
+        ("l-carnitine liquid", "beneficial", "Fast-absorbing liquid fatty-acid transport ergogenic"),
+        ("branched chain amino acids", "beneficial", "Essential L-Leucine, L-Isoleucine & L-Valine 2:1:1 intra-workout complex"),
+        ("calcium hmb", "beneficial", "Anti-catabolic leucine metabolite reducing exercise muscle breakdown"),
+        ("phosphoric acid", "harmful", "Acidulant reducing beverage pH and enamel mineral balance"),
+        ("sodium hexametaphosphate", "neutral", "RTD beverage stabilizer preventing calcium sedimentation"),
+        ("potassium sorbate", "neutral", "Standard beverage mold inhibitor (E202)"),
+        ("sodium benzoate", "harmful", "Synthetic beverage preservative (E211)"),
+        ("titanium dioxide", "harmful", "White pigment excipient banned in EU foods (E171)"),
         # --- UNSEEN AMINO-SPIKING COMPOUNDS & MATRIX DISGUISES ---
         ("l-glutamine peptide blend", "harmful", "Nitrogen-inflating peptide filler used to artificially boost protein scores"),
         ("l-proline filler", "harmful", "Inexpensive non-essential amino acid used in nitrogen spiking"),
@@ -717,13 +771,14 @@ def build_spiking_dataset(n_rows: int = 2400, seed: int = 42) -> Path:
     return csv_path
 
 
-def build_scores_dataset(n_rows: int = 3000, seed: int = 42) -> Path:
+def build_scores_dataset(n_rows: int = 3600, seed: int = 42) -> Path:
     """
     Generate balanced synthetic Purity / Health Score dataset (/ml-service/data/scores.csv)
-    across all 12 gym & sports nutrition categories (0-100 scale):
+    across all gym & sports nutrition categories (0-100 scale):
       - Clean whey/plant isolates & clean creatine (80-96)
-      - Clean electrolytes, vitamins & RTD shakes (72-90)
-      - Average blends & intra-workouts (54-76)
+      - Clean oats & complex wholegrains / protein oats (76-94)
+      - Clean tablets, fish oil softgels, electrolytes & RTD drinks (74-92)
+      - Average blends, masala oats & intra-workouts (54-76)
       - Sugary gainers, protein bars & energy drinks (30-58)
       - Amino-spiked proteins (20-45)
       - Proprietary-blend pre-workouts/fat burners with hidden doses (35-60)
@@ -736,6 +791,7 @@ def build_scores_dataset(n_rows: int = 3000, seed: int = 42) -> Path:
 
     archetypes = [
         "clean_isolate",
+        "clean_oats_grains",
         "clean_electrolyte_multi_rtd",
         "average_blend",
         "sugary_artificial",
@@ -743,7 +799,7 @@ def build_scores_dataset(n_rows: int = 3000, seed: int = 42) -> Path:
         "proprietary_hidden",
         "banned_laced",
     ]
-    probs = [0.16, 0.14, 0.18, 0.15, 0.14, 0.11, 0.12]
+    probs = [0.14, 0.10, 0.14, 0.16, 0.13, 0.13, 0.10, 0.10]
 
     for _ in range(n_rows):
         archetype = rng.choice(archetypes, p=probs)
@@ -769,6 +825,32 @@ def build_scores_dataset(n_rows: int = 3000, seed: int = 42) -> Path:
                 - artificial_sweetener_count * 3.2
                 - sugar_g * 1.4
                 - unrecognized_ratio * 16.0
+                - spiking_prob * 10.0
+            )
+
+        elif archetype == "clean_oats_grains":
+            # Rolled oats, steel-cut oats, instant oats, high-protein oats (40-100g serving, 5-22g protein)
+            is_high_protein = bool(rng.random() < 0.55)
+            serving_size_g = float(rng.uniform(40.0, 60.0))
+            protein_per_serving_g = float(rng.uniform(12.0, 22.0)) if is_high_protein else float(rng.uniform(5.0, 9.0))
+            protein_percent = round((protein_per_serving_g / serving_size_g) * 100.0, 2)
+            sugar_g = float(rng.uniform(0.5, 4.5))
+            harmful_count = int(rng.choice([0, 0, 0, 1]))
+            banned_count = 0
+            artificial_sweetener_count = int(rng.choice([0, 0, 1])) if is_high_protein else 0
+            artificial_color_count = 0
+            spiking_prob = float(rng.uniform(0.01, 0.08))
+            blend_transparency = float(rng.choice([1.0, 0.85, 0.70]))
+            unrecognized_ratio = float(rng.uniform(0.0, 0.10))
+            ocr_match_confidence = float(rng.uniform(0.82, 1.0))
+            target = (
+                87.0
+                + (protein_percent * 0.08)
+                + (ocr_match_confidence - 0.82) * 10.0
+                - harmful_count * 4.5
+                - artificial_sweetener_count * 3.0
+                - max(0.0, sugar_g - 2.0) * 1.6
+                - unrecognized_ratio * 14.0
                 - spiking_prob * 10.0
             )
 

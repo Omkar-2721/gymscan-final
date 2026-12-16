@@ -310,5 +310,29 @@
     "whyCleaner": "Clean ready-to-drink whey isolate bottle sweetened naturally with stevia and zero carrageenan.",
     "keyHighlights": ["25g Protein RTD", "Zero Carrageenan", "Zero Artificial Dyes"],
     "storeSearchUrl": "https://www.google.com/search?q=Clean+RTD+Protein+Shake+Stevia"
+  },
+  {
+    "id": "swap-rolled-oats-clean",
+    "sampleData": true,
+    "name": "100% Jumbo Wholegrain Rolled Oats",
+    "brand": "Pintola / PureGrain (Sample)",
+    "category": "Oats & Fitness Grains",
+    "purityScore": 93,
+    "priceINR": 299,
+    "whyCleaner": "Single-ingredient unflavored wholegrain oats rich in beta-glucan fiber with zero maltodextrin, seasoning dyes, or added sugar.",
+    "keyHighlights": ["100% Wholegrain Oats", "Zero Added Sugar", "High Beta-Glucan Fiber"],
+    "storeSearchUrl": "https://www.google.com/search?q=100%25+Wholegrain+Rolled+Oats"
+  },
+  {
+    "id": "swap-fish-oil-triple",
+    "sampleData": true,
+    "name": "Molecularly Distilled Triple-Strength Omega-3 Fish Oil",
+    "brand": "PureOcean Lab (Sample)",
+    "category": "Fish Oil / Omega-3",
+    "purityScore": 92,
+    "priceINR": 799,
+    "whyCleaner": "Heavy-metal-screened triglyceride fish oil softgels with enteric coating and natural mixed tocopherols, free from titanium dioxide.",
+    "keyHighlights": ["High EPA/DHA", "Mercury Screened", "Enteric Coated Softgels"],
+    "storeSearchUrl": "https://www.google.com/search?q=Triple+Strength+Molecularly+Distilled+Fish+Oil"
   }
 ]

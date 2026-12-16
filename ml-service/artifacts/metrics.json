@@ -1,38 +1,71 @@
 {
   "ingredient_classifier": {
-    "selected_model": "LogisticRegression",
-    "dataset_rows": 522,
-    "train_rows": 417,
-    "test_rows": 105,
+    "selected_model": "LinearSVM_Calibrated",
+    "selected_via": "train_only_5fold_cv_f1_macro",
+    "probability_calibrated": true,
+    "dataset_rows": 568,
+    "train_rows": 454,
+    "test_rows": 114,
     "candidates": {
       "LogisticRegression": {
-        "cv_accuracy": 0.707,
-        "cv_f1_macro": 0.7018,
-        "cv_f1_std": 0.021,
-        "accuracy": 0.6952,
-        "precision_macro": 0.6903,
-        "recall_macro": 0.6882,
-        "f1_macro": 0.6869
+        "cv_accuracy": 0.663,
+        "cv_f1_macro": 0.6515,
+        "cv_f1_std": 0.0291,
+        "probability_calibrated": false
       },
       "LinearSVM_Calibrated": {
-        "cv_accuracy": 0.707,
-        "cv_f1_macro": 0.6991,
-        "cv_f1_std": 0.0195,
-        "accuracy": 0.6857,
-        "precision_macro": 0.6815,
-        "recall_macro": 0.6774,
-        "f1_macro": 0.6756
+        "cv_accuracy": 0.6674,
+        "cv_f1_macro": 0.6566,
+        "cv_f1_std": 0.0153,
+        "probability_calibrated": true,
+        "accuracy": 0.7807,
+        "precision_macro": 0.7902,
+        "recall_macro": 0.7841,
+        "f1_macro": 0.7852,
+        "selected_via": "train_only_5fold_cv_f1_macro"
       }
     },
     "holdout_metrics": {
-      "cv_accuracy": 0.707,
-      "cv_f1_macro": 0.7018,
-      "cv_f1_std": 0.021,
-      "accuracy": 0.6952,
-      "precision_macro": 0.6903,
-      "recall_macro": 0.6882,
-      "f1_macro": 0.6869
+      "cv_accuracy": 0.6674,
+      "cv_f1_macro": 0.6566,
+      "cv_f1_std": 0.0153,
+      "probability_calibrated": true,
+      "accuracy": 0.7807,
+      "precision_macro": 0.7902,
+      "recall_macro": 0.7841,
+      "f1_macro": 0.7852,
+      "selected_via": "train_only_5fold_cv_f1_macro"
     },
+    "per_class_metrics": [
+      {
+        "class": "beneficial",
+        "precision": 0.7222,
+        "recall": 0.7429,
+        "f1_score": 0.7324,
+        "support": 35
+      },
+      {
+        "class": "neutral",
+        "precision": 0.7143,
+        "recall": 0.8,
+        "f1_score": 0.7547,
+        "support": 25
+      },
+      {
+        "class": "harmful",
+        "precision": 0.8077,
+        "recall": 0.8077,
+        "f1_score": 0.8077,
+        "support": 26
+      },
+      {
+        "class": "banned_wada",
+        "precision": 0.9167,
+        "recall": 0.7857,
+        "f1_score": 0.8462,
+        "support": 28
+      }
+    ],
     "confusion_matrix_labels": [
       "beneficial",
       "neutral",
@@ -41,26 +74,26 @@
     ],
     "confusion_matrix": [
       [
-        21,
+        26,
+        6,
         3,
-        2,
-        3
+        0
       ],
       [
-        5,
-        12,
         4,
+        20,
+        1,
+        0
+      ],
+      [
+        2,
+        1,
+        21,
         2
       ],
       [
-        2,
-        2,
-        18,
-        4
-      ],
-      [
-        2,
-        2,
+        4,
+        1,
         1,
         22
       ]
@@ -89,65 +122,73 @@
   },
   "purity_scorer": {
     "selected_model": "ExtraTreesRegressor",
-    "dataset_rows": 3000,
+    "dataset_rows": 3600,
     "comparison": {
       "LinearRegression": {
-        "cv_mae": 4.9461,
-        "cv_rmse": 6.6363,
-        "cv_r2": 0.9352,
-        "test_mae": 4.6621,
-        "test_rmse": 5.9668,
-        "test_r2": 0.948
+        "cv_mae": 4.7267,
+        "cv_rmse": 6.3586,
+        "cv_r2": 0.9442,
+        "test_mae": 4.3723,
+        "test_rmse": 5.7624,
+        "test_r2": 0.9552,
+        "artifact_bytes": 1185,
+        "artifact_mb": 0.0
       },
       "RandomForestRegressor": {
-        "cv_mae": 1.4298,
-        "cv_rmse": 2.2332,
-        "cv_r2": 0.992,
-        "test_mae": 1.29,
-        "test_rmse": 1.6987,
-        "test_r2": 0.9958
+        "cv_mae": 1.3796,
+        "cv_rmse": 1.8826,
+        "cv_r2": 0.9951,
+        "test_mae": 1.3417,
+        "test_rmse": 1.7645,
+        "test_r2": 0.9958,
+        "artifact_bytes": 33288145,
+        "artifact_mb": 31.75
       },
       "ExtraTreesRegressor": {
-        "cv_mae": 1.1495,
-        "cv_rmse": 1.5189,
-        "cv_r2": 0.9966,
-        "test_mae": 1.1316,
-        "test_rmse": 1.4558,
-        "test_r2": 0.9969
+        "cv_mae": 1.1592,
+        "cv_rmse": 1.5291,
+        "cv_r2": 0.9968,
+        "test_mae": 1.1516,
+        "test_rmse": 1.5187,
+        "test_r2": 0.9969,
+        "artifact_bytes": 52063873,
+        "artifact_mb": 49.65
       },
       "GradientBoostingRegressor": {
-        "cv_mae": 1.1187,
-        "cv_rmse": 1.7758,
-        "cv_r2": 0.9943,
-        "test_mae": 1.0153,
-        "test_rmse": 1.3247,
-        "test_r2": 0.9974
+        "cv_mae": 1.1125,
+        "cv_rmse": 1.5481,
+        "cv_r2": 0.9967,
+        "test_mae": 1.0849,
+        "test_rmse": 1.3923,
+        "test_r2": 0.9974,
+        "artifact_bytes": 1603354,
+        "artifact_mb": 1.53
       }
     },
     "feature_importances": {
-      "harmful_count": 0.3736,
-      "banned_count": 0.1543,
-      "artificial_sweetener_count": 0.009,
-      "artificial_color_count": 0.1091,
-      "sugar_g": 0.0179,
-      "protein_per_serving_g": 0.0226,
-      "protein_percent": 0.0125,
-      "spiking_risk_probability": 0.2355,
-      "blend_transparency": 0.0599,
-      "unrecognized_ratio": 0.0047,
-      "ocr_match_confidence": 0.001
+      "harmful_count": 0.3896,
+      "banned_count": 0.1159,
+      "artificial_sweetener_count": 0.0162,
+      "artificial_color_count": 0.1316,
+      "sugar_g": 0.0093,
+      "protein_per_serving_g": 0.0147,
+      "protein_percent": 0.0079,
+      "spiking_risk_probability": 0.2558,
+      "blend_transparency": 0.0446,
+      "unrecognized_ratio": 0.0104,
+      "ocr_match_confidence": 0.004
     },
     "score_histogram": {
-      "00-010": 179,
-      "10-020": 221,
-      "20-030": 478,
-      "30-040": 542,
+      "00-010": 191,
+      "10-020": 196,
+      "20-030": 521,
+      "30-040": 589,
       "40-050": 178,
-      "50-060": 380,
-      "60-070": 111,
-      "70-080": 308,
-      "80-090": 535,
-      "90-100": 68
+      "50-060": 430,
+      "60-070": 108,
+      "70-080": 399,
+      "80-090": 901,
+      "90-100": 87
     }
   }
 }

@@ -151,6 +151,20 @@ const TIGHT_CATALOG_RULES = [
   { id: 'cat-one-science-nitra', brandRe: /\bone\s+science\b/i, lineRe: /\bnitra\s*whey\b/i },
   { id: 'cat-dymatize-elite-whey', brandRe: /\bdymatize\b/i, lineRe: /\belite\s*(?:100%\s*)?whey\b/i },
   { id: 'cat-hydroxycut-hardcore', brandRe: /\b(?:muscle\s*tech|hydroxycut)\b/i, lineRe: /\bhydroxycut\b/i },
+  { id: 'cat-quaker-rolled-oats', brandRe: /\bquaker\b/i, lineRe: /\b(?:rolled|whole\s*grain|quick)\s*oats\b|\boats\b/i },
+  { id: 'cat-pintola-high-protein-oats', brandRe: /\bpintola\b/i, lineRe: /\b(?:high\s*protein|protein|rolled)\s*oats\b/i },
+  { id: 'cat-mb-protein-oats', brandRe: /\b(?:muscle\s*blaze|mb)\b/i, lineRe: /\b(?:high\s*protein|protein|fit)\s*oats\b/i },
+  { id: 'cat-true-elements-steel-cut', brandRe: /\btrue\s*elements\b/i, lineRe: /\b(?:steel\s*cut|rolled)\s*oats\b/i },
+  { id: 'cat-saffola-masala-oats', brandRe: /\bsaffola\b/i, lineRe: /\b(?:masala|classic)\s*oats\b|\boats\b/i },
+  { id: 'cat-mb-lcarnitine-liquid', brandRe: /\b(?:muscle\s*blaze|mb)\b/i, lineRe: /\b(?:l[\s-]*carnitine|carnitine)\s*(?:liquid|1500|3000)\b/i },
+  { id: 'cat-core-power-rtd', brandRe: /\b(?:fairlife|core\s*power)\b/i, lineRe: /\b(?:core\s*power|protein\s*shake)\b/i },
+  { id: 'cat-mb-omega3-fish-oil', brandRe: /\b(?:muscle\s*blaze|mb)\b/i, lineRe: /\b(?:omega[\s-]*3|fish\s*oil)\b/i },
+  { id: 'cat-on-fish-oil', brandRe: /\boptimum\s*nutrition\b/i, lineRe: /\bfish\s*oil\b|\bomega[\s-]*3\b/i },
+  { id: 'cat-hk-vitals-fish-oil', brandRe: /\b(?:health\s*kart|hk\s*vitals)\b/i, lineRe: /\bfish\s*oil\b|\bomega[\s-]*3\b/i },
+  { id: 'cat-hk-vitals-multivitamin', brandRe: /\b(?:health\s*kart|hk\s*vitals)\b/i, lineRe: /\bmultivitamin\b/i },
+  { id: 'cat-kapiva-shilajit-caps', brandRe: /\bkapiva\b/i, lineRe: /\bshilajit\b/i },
+  { id: 'cat-now-zma-caps', brandRe: /\bnow(?:\s*sports)?\b/i, lineRe: /\bzma\b/i },
+  { id: 'cat-mb-bcaa-pro', brandRe: /\b(?:muscle\s*blaze|mb)\b/i, lineRe: /\bbcaa(?:\s*pro)?\b/i },
 ];
 
 const GENERIC_CATALOG_STOPWORDS = new Set([
@@ -393,6 +407,17 @@ const KNOWN_BRAND_DEFS = [
   { name: 'Gatorade', regex: /\bgatorade\b/i },
   { name: 'PRIME', regex: /\bprime\s+hydration\b|\bdrink\s*prime\b/i },
   { name: 'Scivation', regex: /\bscivation\b|\bxtend\b/i },
+  { name: 'Quaker', regex: /\bquaker\b/i },
+  { name: 'Saffola', regex: /\bsaffola\b/i },
+  { name: 'True Elements', regex: /\btrue\s*elements\b/i },
+  { name: "Bagrry's", regex: /\bbagrry'?s\b/i },
+  { name: 'Yogabar', regex: /\byogabar\b/i },
+  { name: 'Disano', regex: /\bdisano\b/i },
+  { name: 'Fairlife', regex: /\bfairlife\b|\bcore\s*power\b/i },
+  { name: 'NOW Sports', regex: /\bnow\s+sports\b|\bnow\s+foods\b/i },
+  { name: 'Kapiva', regex: /\bkapiva\b/i },
+  { name: 'Swisse', regex: /\bswisse\b/i },
+  { name: 'GNC LiveWell', regex: /\bgnc\s+triple\s+strength\b/i },
 ];
 
 function matchBrandFuzzy(frontBlob, ocrLines = []) {
@@ -469,10 +494,16 @@ function stripIngredientsAndDistributorText(rawText) {
   return frontLines;
 }
 
-const KNOWN_PRODUCT_LINE_RE = /\b(gold\s+standard(?:\s+100%)?\s+whey|biozyme\s+(?:performance\s+whey|iso[\s-]*zero|pr[o0])|raw\s+whey\s*80%|fuel\s*one\s+whey(?:\s+protein)?|super\s+gainer\s+xxl|wrath\s*x|iso[\s-]*100|nitro[\s-]*tech(?:\s+100%\s+whey|\s+gold|\s+ripped)?|nitra\s+whey|elite\s+100%\s+whey|super\s+advanced\s+whey(?:\s+protein)?|high\s+protein\s+(?:shake|lassi|buttermilk)|genuine\s+protein\s+shake|opti[\s-]*men|mb[\s-]*vite|reload\s+hydration|hydration\s+multiplier|gatorade\s+zero|prime\s+hydration|xtend(?:\s+original)?\s*(?:7g\s*)?bcaa|hydroxycut(?:\s+hardcore)?|serious\s+mass|c4\s+(?:original|ripped|ultimate|sport)|syntha[\s-]*6|impact\s+whey(?:\s+isolate)?|clear\s+whey\s+isolate|zero\s+carb(?:\s+100%)?\s+(?:whey\s+)?isolate|amp\s+gold(?:\s+100%\s+whey)?|pro\s+performance(?:\s+100%)?\s+whey|crude\s+whey|premium\s+gold\s+whey|muscle\s+mass\s+gainer|isorich\s+whey|performance\s+whey|r1\s+whey\s+blend|essential\s+amino\s+energy|ghost\s+legend|creapure(?:\s+100%)?\s+creatine|micronized\s+creatine\s*(?:monohydrate|powder)?|pure\s+(?:micronized\s+)?creatine|psychotic\s+pre[\s-]*workout|nitraflex|anabolic\s+iso|100%\s+whey\s+(?:isolate|protein|blend|gold)|hydrolyzed\s+whey\s+isolate)\b/i;
+const KNOWN_PRODUCT_LINE_RE = /\b(gold\s+standard(?:\s+100%)?\s+whey|biozyme\s+(?:performance\s+whey|iso[\s-]*zero|pr[o0])|raw\s+whey\s*80%|fuel\s*one\s+whey(?:\s+protein)?|super\s+gainer\s+xxl|wrath\s*x|iso[\s-]*100|nitro[\s-]*tech(?:\s+100%\s+whey|\s+gold|\s+ripped)?|nitra\s+whey|elite\s+100%\s+whey|super\s+advanced\s+whey(?:\s+protein)?|high\s+protein\s+(?:shake|lassi|buttermilk|oats)|genuine\s+protein\s+shake|core\s+power(?:\s+elite)?|rolled\s+oats|steel[\s-]*cut\s+oats|masala\s+oats|instant\s+oats|overnight\s+oats|super\s+oats|omega[\s-]*3\s+fish\s+oil|fish\s+oil(?:\s+1000\s*mg)?|l[\s-]*carnitine\s+liquid|himalayan\s+shilajit|opti[\s-]*men|mb[\s-]*vite|zma\s+capsules|reload\s+hydration|hydration\s+multiplier|gatorade\s+zero|prime\s+hydration|xtend(?:\s+original)?\s*(?:7g\s*)?bcaa|bcaa\s*pro|hydroxycut(?:\s+hardcore)?|serious\s+mass|c4\s+(?:original|ripped|ultimate|sport)|syntha[\s-]*6|impact\s+whey(?:\s+isolate)?|clear\s+whey\s+isolate|zero\s+carb(?:\s+100%)?\s+(?:whey\s+)?isolate|amp\s+gold(?:\s+100%\s+whey)?|pro\s+performance(?:\s+100%)?\s+whey|crude\s+whey|premium\s+gold\s+whey|muscle\s+mass\s+gainer|isorich\s+whey|performance\s+whey|r1\s+whey\s+blend|essential\s+amino\s+energy|ghost\s+legend|creapure(?:\s+100%)?\s+creatine|micronized\s+creatine\s*(?:monohydrate|powder)?|pure\s+(?:micronized\s+)?creatine|psychotic\s+pre[\s-]*workout|nitraflex|anabolic\s+iso|100%\s+whey\s+(?:isolate|protein|blend|gold)|hydrolyzed\s+whey\s+isolate)\b/i;
 
 function inferCategoryFromText(text) {
   const lower = (text || '').toLowerCase();
+  if (/rolled\s*oats|steel[\s-]*cut\s*oats|instant\s*oats|protein\s*oats|masala\s*oats|overnight\s*oats|oat\s*bran|beta[\s-]*glucan|\boats\b/.test(lower)) {
+    return 'Oats & Fitness Grains';
+  }
+  if (/fish\s*oil|omega[\s-]*3|eicosapentaenoic|docosahexaenoic|\bepa\b.*\bdha\b|krill\s*oil/.test(lower)) {
+    return 'Fish Oil / Omega-3';
+  }
   if (/pre[\s-]*workout|citrulline|beta[\s-]*alanine|caffeine anhydrous|dmaa|dmha/.test(lower)) {
     return 'Pre-Workout';
   }
@@ -488,19 +519,22 @@ function inferCategoryFromText(text) {
   if (/fat burner|thermogenic|hydroxycut|synephrine|yohimbine/.test(lower)) {
     return 'Fat Burner';
   }
-  if (/multivitamin|opti[\s-]*men|mb[\s-]*vite|daily vitamin/.test(lower)) {
-    return 'Vitamins & Minerals';
+  if (/multivitamin|opti[\s-]*men|mb[\s-]*vite|daily vitamin|tablet|capsule|softgel|shilajit|ashwagandha|\bzma\b|vitamin d3|glucosamine|biotin|melatonin/.test(lower)) {
+    return 'Vitamins, Tablets & Softgels';
   }
   if (/electrolyte|hydration multiplier|reload|gatorade|prime hydration|rehydration/.test(lower)) {
     return 'Electrolytes';
   }
-  if (/protein\s*shake|protein\s*lassi|buttermilk|rtd\s*shake|muscle\s*milk|200\s*ml.*protein/.test(lower)) {
+  if (/l[\s-]*carnitine\s*liquid|liquid\s*(?:l[\s-]*)?carnitine|\brtd\b|\b\d+\s*ml\b.*(?:carnitine|bcaa|amino|hydration)/.test(lower)) {
+    return 'Liquid / RTD Drinks';
+  }
+  if (/protein\s*shake|protein\s*lassi|buttermilk|rtd\s*shake|muscle\s*milk|core\s*power|200\s*ml.*protein/.test(lower)) {
     return 'Protein Shake / RTD';
   }
-  if (/protein bar|rolled oats|cocoa butter|dates/.test(lower)) {
+  if (/protein bar|cocoa butter|dates/.test(lower)) {
     return 'Protein Bar';
   }
-  if (/energy drink|taurine.*caffeine|carbonated water.*caffeine|red\s*bull|monster/.test(lower)) {
+  if (/energy drink|taurine.*caffeine|carbonated water.*caffeine|red\s*bull|monster|celsius/.test(lower)) {
     return 'Energy Drink';
   }
   if (/whey.*isolate|hydrolyzed whey isolate/i.test(lower)) {
@@ -693,7 +727,7 @@ const NON_GYM_ITEM_RE =
   /\b(?:potato\s*chips|cream\s*(?:and|&)\s*onion|lay'?s\b|kurkure|doritos|pringles|cheetos|bingo|haldiram|namkeen|bhujia|biscuits|cookie|instant\s*noodles|maggi|ketchup|mayonnaise|tooth\s*paste|shampoo|detergent|dishwash|whisky|whiskey|vodka|rum|gin|tequila|brandy|scotch|bourbon|beer|lager|wine|champagne|blender'?s\s*pride|royal\s*stag|imperial\s*blue|kingfisher|smirnoff|bacardi|absolut|jack\s*daniel|johnnie\s*walker|chivas|coca[\s-]*cola|pepsi|sprite|fanta|thums\s*up)\b/i;
 
 const GYM_PRODUCT_OVERRIDE_RE =
-  /\b(?:whey|protein|casein|creatine|pre[\s-]*workout|bcaa|eaa|amino|mass\s*gainer|weight\s*gainer|fat\s*burner|thermogenic|protein\s*bar|protein\s*shake|protein\s*lassi|high\s*protein|electrolyte|hydration|multivitamin|vitamin|mineral|fish\s*oil|omega|ashwagandha|citrulline|beta[\s-]*alanine|glutamine|carnitine|taurine|energy\s*drink|monster|red\s*bull|gatorade|prime\s*hydration|liquid\s*i\.?v\.?|muscleblaze|optimum\s*nutrition|dymatize|isopure|myprotein|avvatar|nakpro|muscletech|cellucor|wellcore|body\s*fortress|amul.*protein|supplement\s*facts|biozyme|nitro[\s-]*tech|syntha[\s-]*6)\b/i;
+  /\b(?:whey|protein|casein|creatine|pre[\s-]*workout|bcaa|eaa|amino|mass\s*gainer|weight\s*gainer|fat\s*burner|thermogenic|protein\s*bar|protein\s*shake|protein\s*lassi|high\s*protein|rolled\s*oats|steel[\s-]*cut\s*oats|instant\s*oats|masala\s*oats|overnight\s*oats|oat\s*bran|beta[\s-]*glucan|\boats\b|quaker|pintola|saffola|bagrry|alpino|true\s*elements|yogabar|electrolyte|hydration|multivitamin|vitamin|mineral|tablet|capsule|softgel|fish\s*oil|omega[\s-]*3|epa|dha|shilajit|tribulus|zma|glucosamine|chondroitin|collagen|biotin|melatonin|ashwagandha|citrulline|beta[\s-]*alanine|glutamine|carnitine|taurine|cla|hmb|energy\s*drink|monster|red\s*bull|celsius|gatorade|prime\s*hydration|liquid\s*i\.?v\.?|core\s*power|fairlife|rtd\s*shake|muscleblaze|optimum\s*nutrition|dymatize|isopure|myprotein|avvatar|nakpro|muscletech|cellucor|wellcore|body\s*fortress|amul.*protein|supplement\s*facts|biozyme|nitro[\s-]*tech|syntha[\s-]*6)\b/i;
 
 /**
  * Validates whether an extracted item belongs to gym or sports nutrition categories.

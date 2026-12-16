@@ -2,9 +2,11 @@ import PRODUCTS_DB from '../data/products.json' with { type: 'json' };
 
 function normalizeCatGroup(category) {
   const c = (category || '').toLowerCase();
+  if (/oat|grain|muesli|cereal/.test(c)) return 'oats';
+  if (/fish oil|omega/.test(c)) return 'fishoil';
   if (/electrolyte|hydration/.test(c)) return 'electrolytes';
-  if (/vitamin|mineral|multi|omega|fish oil/.test(c)) return 'vitamins';
-  if (/shake|rtd|smoothie|lassi/.test(c)) return 'shake';
+  if (/vitamin|mineral|multi|tablet|capsule|softgel/.test(c)) return 'vitamins';
+  if (/shake|rtd|smoothie|lassi|liquid/.test(c)) return 'shake';
   if (/energy drink|fitness beverage/.test(c)) return 'energy';
   if (/fat burner|thermogenic/.test(c)) return 'fatburner';
   if (/bcaa|eaa|intra/.test(c)) return 'bcaa';

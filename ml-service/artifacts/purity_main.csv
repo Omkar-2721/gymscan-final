@@ -1,0 +1,5 @@
+model,group,is_deployed,role,cv_mae,cv_rmse,cv_r2,test_mae,test_rmse,test_r2,artifact_bytes,artifact_mb
+LinearRegression,original_train_py,False,baseline_comparison,4.7267,6.3586,0.9442,4.3723,5.7624,0.9552,1185,0.0
+RandomForestRegressor,original_train_py,False,baseline_comparison,1.3796,1.8826,0.9951,1.3417,1.7645,0.9958,33288145,31.75
+ExtraTreesRegressor,original_train_py,True,ours_deployed,1.1592,1.5291,0.9968,1.1516,1.5187,0.9969,52063873,49.65
+GradientBoostingRegressor,original_train_py,False,baseline_comparison,1.1125,1.5481,0.9967,1.0849,1.3923,0.9974,1603354,1.53

@@ -52,6 +52,26 @@ const BARCODE_TO_CATALOG_ID = {
   '9002490100070': 'cat-redbull-classic',
   '052000338751': 'cat-gatorade-zero-electrolyte',
   '0052000338751': 'cat-gatorade-zero-electrolyte',
+  // Oats (Quaker, Pintola, MuscleBlaze, True Elements, Saffola)
+  '8901491101837': 'cat-quaker-rolled-oats',
+  '8906098410125': 'cat-pintola-high-protein-oats',
+  '8906116951204': 'cat-mb-protein-oats',
+  '8906112660412': 'cat-true-elements-steel-cut',
+  '8901088136211': 'cat-saffola-masala-oats',
+  // Liquid Drinks (L-Carnitine Liquid, Core Power RTD)
+  '8906116953017': 'cat-mb-lcarnitine-liquid',
+  '0811620021456': 'cat-core-power-rtd',
+  '811620021456': 'cat-core-power-rtd',
+  // Fish Oil Softgels, Multivitamin & Shilajit Tablets/Capsules, BCAA
+  '8906116954106': 'cat-mb-omega3-fish-oil',
+  '748927021752': 'cat-on-fish-oil',
+  '0748927021752': 'cat-on-fish-oil',
+  '8906067028115': 'cat-hk-vitals-fish-oil',
+  '8906067028207': 'cat-hk-vitals-multivitamin',
+  '8906101500325': 'cat-kapiva-shilajit-caps',
+  '733739022042': 'cat-now-zma-caps',
+  '0733739022042': 'cat-now-zma-caps',
+  '8906116955028': 'cat-mb-bcaa-pro',
 };
 
 export const SAMPLE_BARCODES = [
@@ -74,6 +94,26 @@ export const SAMPLE_BARCODES = [
     code: '810390020119',
     label: 'Cellucor C4 Pre-Workout',
     hint: 'Caffeine & beta-alanine',
+  },
+  {
+    code: '8901491101837',
+    label: 'Quaker Rolled Oats',
+    hint: 'Wholegrain complex carbs',
+  },
+  {
+    code: '8906116954106',
+    label: 'MB Omega-3 Fish Oil Softgels',
+    hint: 'EPA/DHA 1000mg capsules',
+  },
+  {
+    code: '8906067028207',
+    label: 'HK Vitals Multivitamin Tablets',
+    hint: 'Daily vitamins & zinc',
+  },
+  {
+    code: '8906116953017',
+    label: 'MB L-Carnitine Liquid Drink',
+    hint: '1500mg stimulant-free liquid',
   },
 ];
 

@@ -1,5 +1,6 @@
-import React, { useRef, useState } from 'react';
-import { Upload, X, Crop, CheckCircle2, Plus } from 'lucide-react';
+import React, { useRef } from 'react';
+import { Upload, X, Crop, CheckCircle2, Plus, MousePointerClick } from 'lucide-react';
+import { useImageDropzone } from '../../utils/dragDrop';
 
 export const PHOTO_SLOT_DEFS = [
   { id: 'front', label: 'Product Photo', hint: '1 clear front jar, label, or pouch photo' },
@@ -14,6 +15,7 @@ export const PHOTO_SLOT_DEFS = [
 
 export default function PhotoSlots({
   slots = [null, null, null, null],
+  isScanning = false,
   onDropMultiple,
   onSlotFilePicked,
   onRemoveSlot,
@@ -21,7 +23,11 @@ export default function PhotoSlots({
 }) {
   const bulkInputRef = useRef(null);
   const extraInputRef = useRef(null);
-  const [isDragOver, setIsDragOver] = useState(false);
+
+  const { isDragOver, dropProps } = useImageDropzone({
+    disabled: isScanning,
+    onFiles: (files) => onDropMultiple?.(files),
+  });
 
   const loadedItems = slots
     .map((item, idx) => (item ? { ...item, idx } : null))
@@ -58,71 +64,64 @@ export default function PhotoSlots({
         <div
           role="button"
           tabIndex={0}
-          aria-label="Drop a supplement label photo here or click to upload"
+          aria-label="Drag and drop a supplement label photo here or click to browse"
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
               bulkInputRef.current?.click();
             }
           }}
-          onDragOver={(e) => {
-            e.preventDefault();
-            setIsDragOver(true);
-          }}
-          onDragLeave={() => setIsDragOver(false)}
-          onDrop={(e) => {
-            e.preventDefault();
-            setIsDragOver(false);
-            onDropMultiple?.(e.dataTransfer.files);
-          }}
+          {...dropProps}
           onClick={() => bulkInputRef.current?.click()}
-          className={`border-2 border-dashed rounded-2xl p-8 sm:p-10 text-center cursor-pointer transition space-y-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-limebolt-400 ${
+          className={`border-2 border-dashed rounded-2xl p-8 sm:p-10 text-center cursor-pointer transition-all space-y-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-limebolt-400 ${
             isDragOver
-              ? 'border-limebolt-400 bg-limebolt-400/10'
-              : 'border-zinc-300 dark:border-white/15 hover:border-limebolt-400/60'
+              ? 'border-limebolt-400 bg-limebolt-400/15 scale-[1.01] shadow-lg'
+              : 'border-zinc-300 dark:border-white/20 hover:border-limebolt-400/70 hover:bg-black/[0.015] dark:hover:bg-white/[0.02]'
           }`}
         >
-          <div className="w-12 h-12 mx-auto rounded-2xl bg-limebolt-400/15 text-limebolt-600 dark:text-limebolt-400 flex items-center justify-center">
-            <Upload className="w-6 h-6" aria-hidden="true" />
+          <div className="w-14 h-14 mx-auto rounded-2xl bg-limebolt-400/15 text-limebolt-600 dark:text-limebolt-400 flex items-center justify-center">
+            <Upload className={`w-7 h-7 ${isDragOver ? 'animate-bounce' : ''}`} aria-hidden="true" />
           </div>
           <div className="space-y-1.5">
             <p className="text-base sm:text-lg font-display font-bold text-zinc-950 dark:text-white">
-              Upload 1 Gym Product Photo
+              {isDragOver
+                ? 'Drop photo to start scanning!'
+                : 'Drag & drop product photo here, or click to browse'}
             </p>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-md mx-auto">
-              Upload or snap 1 clear gym product photo — no separate ingredients photo required. Extra angles stay optional.
+              Upload, drag &amp; drop, or paste (Ctrl+V) 1 clear gym product, oats, drink, or tablet photo — no separate ingredients photo required.
             </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-limebolt-400/15 text-limebolt-700 dark:text-limebolt-300 text-[11px] font-mono font-semibold">
+              <MousePointerClick className="w-3.5 h-3.5" />
+              <span>Choose File (JPG, PNG, WEBP)</span>
+            </span>
+            <span className="px-2.5 py-1 rounded-full gs-glass text-[11px] font-mono text-zinc-500">
+              Drag &amp; Drop Supported
+            </span>
           </div>
         </div>
       ) : (
         <div
-          onDragOver={(e) => {
-            e.preventDefault();
-            setIsDragOver(true);
-          }}
-          onDragLeave={() => setIsDragOver(false)}
-          onDrop={(e) => {
-            e.preventDefault();
-            setIsDragOver(false);
-            onDropMultiple?.(e.dataTransfer.files);
-          }}
-          className={`rounded-2xl border p-4 sm:p-5 space-y-4 transition ${
+          {...dropProps}
+          className={`rounded-2xl border-2 p-4 sm:p-5 space-y-4 transition ${
             isDragOver
-              ? 'border-limebolt-400 bg-limebolt-400/10'
+              ? 'border-dashed border-limebolt-400 bg-limebolt-400/10'
               : 'border-emerald-500/35 bg-black/[0.02] dark:bg-white/[0.02]'
           }`}
         >
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold text-emerald-600 dark:text-emerald-400">
               <CheckCircle2 className="w-4 h-4" />
-              <span>Ready for Analysis</span>
+              <span>{isDragOver ? 'Drop to add or replace photo' : 'Ready for Analysis (Drop more anytime)'}</span>
             </span>
             <button
               type="button"
               onClick={() => bulkInputRef.current?.click()}
               className="text-xs font-mono text-zinc-500 hover:text-limebolt-500 transition cursor-pointer"
             >
-              Replace photo
+              Replace / add photos
             </button>
           </div>
 
@@ -171,7 +170,7 @@ export default function PhotoSlots({
                 className="aspect-square rounded-2xl border border-dashed border-zinc-300 dark:border-white/15 p-3 flex flex-col items-center justify-center text-center gap-1 text-zinc-500 hover:text-limebolt-500 hover:border-limebolt-400/50 transition cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
-                <span className="text-[11px] font-semibold">Add angle</span>
+                <span className="text-[11px] font-semibold">Drop or click to add</span>
               </button>
             )}
           </div>
@@ -183,7 +182,7 @@ export default function PhotoSlots({
                 onClick={() => extraInputRef.current?.click()}
                 className="text-xs font-mono text-zinc-500 hover:text-limebolt-500 transition cursor-pointer"
               >
-                + Optional: add back label photo
+                + Optional: drag &amp; drop or click to add back label photo
               </button>
             </div>
           )}

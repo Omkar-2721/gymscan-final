@@ -34,6 +34,7 @@ import { normalizeResult } from '../scan/resultSchema';
 import { scoreReviewedExtraction } from '../scan/pipeline';
 import { extractProductData, mergeFrontAndBackExtraction } from '../scan/extractor';
 import { suggestSmartSwaps } from '../scan/swaps';
+import { useImageDropzone } from '../utils/dragDrop';
 
 const ClinicalAuditReport = lazy(() => import('../components/ClinicalAuditReport'));
 import {
@@ -91,6 +92,11 @@ export default function ResultPage() {
   const [addingBackPhoto, setAddingBackPhoto] = useState(false);
   const [pdfDownloading, setPdfDownloading] = useState(false);
   const [actionError, setActionError] = useState('');
+
+  const backPhotoDropzone = useImageDropzone({
+    disabled: addingBackPhoto,
+    onFiles: (files) => handleAddBackPhoto(files),
+  });
 
   useEffect(() => {
     setLocalName(null);
@@ -556,16 +562,23 @@ export default function ResultPage() {
 
       {/* Partial Result / Missing Back Panel Action Card */}
       {isBlocked && (
-        <GlassCard className="p-5 border-2 border-amber-500/45 bg-amber-500/10 space-y-4">
+        <GlassCard
+          {...backPhotoDropzone.dropProps}
+          className={`p-5 border-2 border-amber-500/45 bg-amber-500/10 space-y-4 transition ${
+            backPhotoDropzone.isDragOver ? 'border-dashed border-limebolt-400 bg-limebolt-400/15' : ''
+          }`}
+        >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">
               <span className="text-[10px] font-mono uppercase tracking-wider text-amber-600 dark:text-amber-300 font-bold">
                 {scan.isPartialResult ? 'Partial Result • Score Blocked' : 'Not enough data'}
               </span>
               <h2 className="text-base sm:text-lg font-display font-bold text-zinc-950 dark:text-white">
-                {scan.isPartialResult
-                  ? 'Showing everything read from your label — add the missing panel to unlock a score'
-                  : 'Add a photo of the ingredients and nutrition panel to get a safety score'}
+                {backPhotoDropzone.isDragOver
+                  ? 'Drop back panel photo here to analyze'
+                  : scan.isPartialResult
+                  ? 'Showing everything read from your label — drag & drop or add the missing panel'
+                  : 'Drag & drop or add a photo of the ingredients panel to unlock a score'}
               </h2>
             </div>
             <Button
